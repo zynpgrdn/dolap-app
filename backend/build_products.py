@@ -53,7 +53,8 @@ CATEGORY_KEYWORDS = {
     "cheese": ["peynir", "peyniri", "kaşar", "lor", "mozzarella", "parmesan", "cheddar", "labne",
                "mascarpone"],
     "dairy": ["süt", "yoğurt", "tereyağı", "krema", "kaymak", "ayran", "süt tozu", "süzme yoğurt"],
-    "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve"],    "greens": ["maydanoz", "dereotu", "roka", "marul", "nane", "taze nane", "yeşil soğan",
+    "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve"],
+    "greens": ["maydanoz", "dereotu", "roka", "marul", "nane", "taze nane", "yeşil soğan",
                "fesleğen", "reyhan", "tere", "semizotu", "kişniş"],
     "vegetables": ["soğan", "sarımsak", "domates", "biber", "patates", "havuç", "patlıcan",
                    "kabak", "bal kabağı", "mantar", "salatalık", "ıspanak", "pırasa", "lahana",
@@ -62,7 +63,7 @@ CATEGORY_KEYWORDS = {
     "fruits": ["limon", "elma", "muz", "portakal", "çilek", "armut", "üzüm", "nar", "ayva",
                "kivi", "ananas", "şeftali", "kiraz", "vişne", "kayısı", "mandalina", "avokado",
                "limon suyu", "portakal suyu", "limon kabuğu", "hurma", "yaban mersini"],
-        "grains": ["un", "buğday unu", "pirinç", "bulgur", "makarna", "şehriye", "irmik", "mercimek",
+    "grains": ["un", "buğday unu", "pirinç", "bulgur", "makarna", "şehriye", "irmik", "mercimek",
                "nohut", "kuru fasulye", "barbunya", "yulaf", "nişasta", "mısır unu", "galeta unu",
                "erişte", "kuskus", "kinoa", "mısır nişastası", "pirinç unu", "buğday"],
     "bakery": ["ekmek", "yufka", "lavaş", "bazlama", "milföy", "pide", "tortilla", "ekmek içi",
@@ -73,12 +74,14 @@ CATEGORY_KEYWORDS = {
     "oils": ["yağ", "yağı", "sıvı yağ", "zeytinyağı", "zeytin yağı", "margarin"],
     "spices": ["karabiber", "pul biber", "toz biber", "kimyon", "kekik", "kuru nane", "tarçın",
                "zerdeçal", "sumak", "yenibahar", "karanfil", "zencefil", "köri", "isot", "defne",
-               "defne yaprağı", "muskat", "çörek otu", "baharat", "vegeta", "sebze tozu"],    "sauces": ["salça", "salçası", "domates salçası", "biber salçası", "ketçap", "mayonez",
+               "defne yaprağı", "muskat", "çörek otu", "baharat", "vegeta", "sebze tozu"],
+    "sauces": ["salça", "salçası", "domates salçası", "biber salçası", "ketçap", "mayonez",
                "hardal", "sirke", "nar ekşisi", "soya sosu", "sos", "sosu", "tahin",
                "domates püresi", "bulyon"],
     "baking": ["şeker", "toz şeker", "pudra şekeri", "esmer şeker", "kabartma tozu", "vanilin",
                "kakao", "maya", "kuru maya", "yaş maya", "çikolata", "bitter çikolata",
-               "jelatin", "karbonat", "bisküvi", "kek", "krem şanti", "vanilya şekeri"],    "basics": ["tuz", "su"],
+               "jelatin", "karbonat", "bisküvi", "kek", "krem şanti", "vanilya şekeri"],
+    "basics": ["tuz", "su"],
 }
 
 # Ürün adında geçen kelime -> alerjen / hayvansal (kategoriden gelenlere eklenir)
@@ -127,6 +130,7 @@ OVERRIDES = {
 IGNORE = {"malzemeler", "hamuru", "sosu", "üzeri", "süslemek", "servis", "isteğe", "tarif",
           "glutensiz"}
 
+
 def _has(name: str, kw: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", name) is not None
 
@@ -147,8 +151,29 @@ def find_tags(name: str, table: dict) -> set:
     return {tag for tag, kws in table.items() if any(_has(clean, kw) for kw in kws)}
 
 
+CATS = {c[0]: c for c in CATEGORIES}
+
+
+def classify(name: str) -> tuple[str, list[str], list[str]]:
+    """Bir malzeme adının kategorisini, alerjenlerini ve hayvansal etiketlerini bulur."""
+    cat_id = find_category(name)
+    cat_allergens, cat_animal = CATS[cat_id][7], CATS[cat_id][8]
+    allergens = sorted(set(cat_allergens) | find_tags(name, ALLERGEN_KEYWORDS))
+    animal = sorted(set(cat_animal) | find_tags(name, ANIMAL_KEYWORDS))
+    return cat_id, allergens, animal
+
+
+def diet_of(animal: set) -> str:
+    """Tarifi yiyebilecek en kısıtlı beslenme: vegan ⊂ vegetarian ⊂ none."""
+    if animal & {"meat", "fish"}:
+        return "none"
+    if animal:
+        return "vegetarian"
+    return "vegan"
+
+
 def build_catalog(counts: Counter) -> list[dict]:
-    cats = {c[0]: c for c in CATEGORIES}
+    cats = CATS
     docs = []
     for id_, name, parent, emoji, order, storage, days, allergens, animal in CATEGORIES:
         top = parent or id_
@@ -167,8 +192,8 @@ def build_catalog(counts: Counter) -> list[dict]:
     for name, count in counts.items():
         if count < MIN_RECIPES or name in IGNORE:
             continue
-        cat_id = find_category(name)
-        _, cat_name, parent, _, _, storage, days, cat_all, cat_animal = cats[cat_id]
+        cat_id, allergens, animal = classify(name)
+        _, cat_name, parent, _, _, storage, days, _, _ = cats[cat_id]
         doc = {
             "_id": slugify(name),
             "name": display_name(name),
@@ -178,8 +203,8 @@ def build_catalog(counts: Counter) -> list[dict]:
             "group": cat_name if parent else None,
             "storage": storage,
             "shelf_life_days": days,
-            "allergens": sorted(set(cat_all) | find_tags(name, ALLERGEN_KEYWORDS)),
-            "animal": sorted(set(cat_animal) | find_tags(name, ANIMAL_KEYWORDS)),
+            "allergens": allergens,
+            "animal": animal,
             "always_available": cat_id == "basics",
             "synonyms": aliases_of.get(name, []),
             "search_terms": [name, *aliases_of.get(name, [])],
@@ -215,20 +240,52 @@ def main():
     # ("tereyağı parçaları" -> "tereyağı", "erken hasat sızma zeytinyağı" -> "zeytinyağı")
     known = sorted((n for n, c in first.items() if c >= MIN_RECIPES and n not in IGNORE),
                    key=len, reverse=True)
-    counts, updates = Counter(), []
+    counts, resolved_by_recipe = Counter(), {}
     for rid, names in per_recipe.items():
         resolved = []
         for n in names:
-            resolved.extend(x for x in resolve(n, known) if x not in resolved)
+            resolved.extend(x for x in resolve(n, known) if x not in resolved and x not in IGNORE)
         counts.update(resolved)
-        updates.append(UpdateOne({"_id": rid}, {"$set": {"ingredient_names": resolved}}))
-    recipes.bulk_write(updates)
+        resolved_by_recipe[rid] = resolved
 
     docs = build_catalog(counts)
     products.delete_many({})
     products.insert_many(docs)
     products.create_index("parent")
     products.create_index("search_terms")
+
+    # 3. tur: her tarife ürün id'leri, alerjen, hayvansal içerik ve diyet (#7)
+    by_id = {d["_id"]: d for d in docs if d["selectable"]}
+    updates, diets, fully = [], Counter(), 0
+    for rid, names in resolved_by_recipe.items():
+        product_ids, unmatched, allergens, animal = [], [], set(), set()
+        for n in names:
+            p = by_id.get(slugify(n))
+            if p:
+                product_ids.append(p["_id"])
+                allergens |= set(p["allergens"])
+                animal |= set(p["animal"])
+            else:
+                # Katalogda olmayan malzeme: alerjen/hayvansal bilgisi yine adından çıkarılır
+                unmatched.append(n)
+                _, a, an = classify(n)
+                allergens |= set(a)
+                animal |= set(an)
+        diet = diet_of(animal)
+        diets[diet] += 1
+        fully += not unmatched
+        updates.append(UpdateOne({"_id": rid}, {"$set": {
+            "ingredient_names": names,
+            "product_ids": product_ids,
+            "unmatched_names": unmatched,
+            "fully_matched": not unmatched,
+            "allergens": sorted(allergens),
+            "animal": sorted(animal),
+            "diet": diet,
+        }}))
+    recipes.bulk_write(updates)
+    recipes.create_index("product_ids")
+    recipes.create_index("diet")
 
     with open("ingredient_report.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -244,6 +301,9 @@ def main():
     print(f"{len(updates)} tarif işlendi, {len(counts)} farklı malzeme adı bulundu.")
     print(f"{len(items)} ürün oluşturuldu (en az {MIN_RECIPES} tarifte geçenler).")
     print(f"Kategorisi bulunamayan ('Diğer'e düşen) {len(other)} ürün: {', '.join(other[:40])}")
+    print(f"Tüm malzemeleri katalogla eşleşen tarif: {fully} / {len(updates)}")
+    print(f"Diyet dağılımı: vegan {diets['vegan']}, vejetaryen {diets['vegetarian']}, "
+          f"diğer {diets['none']}")
     print("Ayrıntılı liste: ingredient_report.csv")
 
 

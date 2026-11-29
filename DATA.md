@@ -95,7 +95,11 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 
 - `raw_ingredients`: sitedeki malzeme satırları, olduğu gibi. Ekranda bunlar gösterilir.
 - `ingredient_names`: `build_products.py`'nin her satırdan çıkardığı ürün adları. Bir ad ürün olarak katalogdaysa ürünün `_id`'si = `slugify(ad)` (ör. `kırmızı mercimek` → `kirmizi-mercimek`).
-- Planlanan alanlar: `product_ids`, `allergens`, `diet` (#7) ve `course` (#8).
+- - `product_ids`: katalogda eşleşen ürünlerin id'leri. `unmatched_names`: katalogda olmayan malzemeler. `fully_matched`: hepsi eşleştiyse `true`.
+- `allergens`: tüm malzemelerin alerjenleri. Katalogda olmayan malzemelerinki de adından bulunur.
+- `animal`: `meat`, `fish`, `dairy`, `egg`, `honey`.
+- `diet`: tarifi yiyebilecek en kısıtlı beslenme. Et/balık varsa `none`, süt/yumurta/bal varsa `vegetarian`, yoksa `vegan`. Kullanıcı vegan ise sadece `vegan`; vejetaryen ise `vegan` ve `vegetarian` tarifler uygundur.
+- Planlanan alan: `course` (#8).
 
 ### `pantry`
 
