@@ -15,13 +15,17 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  late Map<String, dynamic> _user = widget.user;
 
   void _goTo(int i) => setState(() => _index = i);
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(user: widget.user, onGoToTab: _goTo),
+      ProfileScreen(
+        user: _user,
+        onUserUpdated: (u) => setState(() => _user = u),
+      ),
       const PantryScreen(),
       const _ComingSoon(title: 'Tarifler', icon: Icons.restaurant_menu),
       const _ComingSoon(title: 'Asistan', icon: Icons.chat_bubble_outline),
