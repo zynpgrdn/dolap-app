@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'home_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
+import 'recipes_screen.dart';
 
 /// Girişten sonraki ana iskelet: alt menü + sekmeler.
 class MainShell extends StatefulWidget {
@@ -23,7 +24,7 @@ class _MainShellState extends State<MainShell> {
     final pages = [
       HomeScreen(user: widget.user, onGoToTab: _goTo),
       const PantryScreen(),
-      const _ComingSoon(title: 'Tarifler', icon: Icons.restaurant_menu),
+      const RecipesScreen(),
       const _ComingSoon(title: 'Asistan', icon: Icons.chat_bubble_outline),
       ProfileScreen(user: widget.user),
     ];
