@@ -1,0 +1,162 @@
+# DolApp – Veri modeli ve uç noktalar
+
+Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün ekip aynı veritabanını kullanır.
+
+## Koleksiyonlar
+
+| Koleksiyon | Ne tutar | Kim yazar |
+|---|---|---|
+| `users` | Kullanıcılar, alerjen ve diyet tercihleri | `/register`, `/verify-email`, `/me/preferences` |
+| `products` | Ürün kataloğu: 19 kategori + ~190 ürün | `build_products.py` |
+| `recipes` | Scrape edilen tarifler (~3000) | `scrape_recipes.py`, `build_products.py` |
+| `pantry` | Kullanıcıların dolabındaki ürünler | `/pantry` uç noktaları |
+| `scrape_skipped` | Tarif olmadığı için atlanan adresler | `scrape_recipes.py` |
+
+### `users`
+
+```json
+{
+  "_id": ObjectId("..."),
+  "first_name": "Zeynep",
+  "last_name": "Öğreden",
+  "email": "ornek@gmail.com",
+  "password_hash": "$2b$12$...",
+  "email_verified": true,
+  "verification": { "code_hash": "...", "expires_at": "...", "attempts": 0, "last_sent_at": "..." },
+  "allergens": ["gluten", "walnut"],
+  "diet": "vegetarian",
+  "preferences_completed": true,
+  "created_at": "2026-11-24T13:05:00Z"
+}
+```
+
+- `email` küçük harfe çevrilerek kaydedilir ve tekildir.
+- `password_hash`: bcrypt. Şifrenin kendisi hiçbir yerde tutulmaz.
+- `verification` sadece e-posta doğrulanana kadar vardır. Kod HMAC-SHA256 ile saklanır, 10 dakika geçerlidir, en fazla 5 deneme hakkı vardır, yeni kod için 60 saniye beklenir.
+- `allergens`: `gluten`, `lactose`, `egg`, `fish`, `shellfish`, `peanut`, `almond`, `hazelnut`, `walnut`, `sesame`, `soy`
+- `diet`: `none` (hepsini yer), `vegetarian`, `vegan`. Tercih ekranı geçilene kadar `null`.
+
+### `products`
+
+Kategoriler ve ürünler aynı koleksiyonda, bir ağaç olarak durur: kategori → (alt grup) → ürün.
+
+```json
+{
+  "_id": "kasar-peyniri",
+  "name": "Kaşar peyniri",
+  "parent": "cheese",
+  "selectable": true,
+  "category": "dairy",
+  "group": "Peynir",
+  "storage": "packaged",
+  "shelf_life_days": 7,
+  "allergens": ["lactose"],
+  "animal": ["dairy"],
+  "always_available": false,
+  "synonyms": ["kaşar", "rendelenmiş kaşar"],
+  "search_terms": ["kaşar peyniri", "kaşar", "rendelenmiş kaşar"],
+  "recipe_count": 412
+}
+```
+
+| Alan | Anlamı |
+|---|---|
+| `_id` | Türkçe karaktersiz ad (`Buğday unu` → `bugday-unu`) |
+| `parent` | Bir üstü: kategori ya da alt grup id'si. Kategorilerde `null` |
+| `selectable` | `true` = ürün (dolaba eklenebilir), `false` = kategori / alt grup |
+| `category` | En üstteki kategori: `meat`, `seafood`, `dairy`, `breakfast`, `vegetables`, `fruits`, `grains`, `bakery`, `nuts`, `oils`, `spices`, `sauces`, `baking`, `other`, `basics` |
+| `group` | Alt grup adı (`Tavuk`, `Kırmızı Et`, `Peynir`, `Yeşillik`) ya da `null` |
+| `storage` | `fresh`: SKT alış tarihinden başlar. `packaged`: SKT "Açıldı"ya basılınca başlar |
+| `shelf_life_days` | Taze üründe alındıktan, paketlide açıldıktan sonra kaç gün dayanır |
+| `allergens` | Kategoriden gelenler + addan bulunanlar (ör. `dairy` → `lactose`) |
+| `animal` | `meat`, `fish`, `dairy`, `egg`, `honey`. Vejetaryen `meat` ve `fish`'i, vegan hepsini eler |
+| `always_available` | Tuz ve su: her zaman var sayılır, katalogda gösterilmez |
+| `search_terms` | Tariflerde bu ürünün geçtiği yazımlar |
+| `recipe_count` | Kaç tarifte geçtiği |
+
+Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidden` (`basics` için `true`) vardır.
+
+### `recipes`
+
+```json
+{
+  "_id": "mercimek-corbasi-tarifi",
+  "url": "https://www.nefisyemektarifleri.com/mercimek-corbasi-tarifi/",
+  "title": "Mercimek Çorbası",
+  "category": "Çorba Tarifleri",
+  "image": "https://...jpg",
+  "servings": "4",
+  "raw_ingredients": ["1 su bardağı kırmızı mercimek", "1 adet kuru soğan", "Tuz"],
+  "ingredient_names": ["kırmızı mercimek", "soğan", "tuz"],
+  "instructions": ["Mercimeği yıkayın.", "..."],
+  "scraped_at": "2026-11-24T18:10:00Z"
+}
+```
+
+- `raw_ingredients`: sitedeki malzeme satırları, olduğu gibi. Ekranda bunlar gösterilir.
+- `ingredient_names`: `build_products.py`'nin her satırdan çıkardığı ürün adları. Bir ad ürün olarak katalogdaysa ürünün `_id`'si = `slugify(ad)` (ör. `kırmızı mercimek` → `kirmizi-mercimek`).
+- Planlanan alanlar: `product_ids`, `allergens`, `diet` (#7) ve `course` (#8).
+
+### `pantry`
+
+```json
+{
+  "_id": ObjectId("..."),
+  "user_id": ObjectId("..."),
+  "product_id": "sut",
+  "storage": "packaged",
+  "purchased_at": "2026-11-24T00:00:00Z",
+  "opened": true,
+  "opened_at": "2026-11-25T00:00:00Z",
+  "frozen": false,
+  "expires_at": "2026-11-28T00:00:00Z",
+  "added_at": "2026-11-24T18:42:00Z"
+}
+```
+
+SKT (`expires_at`) kuralları:
+- **Taze ürün:** alış tarihi + `shelf_life_days`.
+- **Paketli ürün:** açılmadan `null` (SKT başlamaz). "Açıldı" → açılış günü + `shelf_life_days`.
+- **Dondurucu** (sadece `meat` ve `seafood`): alış tarihi + 90 gün. "Çözdür" → o gün + `shelf_life_days`.
+- **Uyarı:** 2 gün veya daha az kaldıysa "yaklaşıyor", geçtiyse "geçmiş". Günler Türkiye saatine göre hesaplanır.
+
+## Uç noktalar
+
+Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs. 🔒 olanlar `Authorization: Bearer <token>` ister. Token `/login` veya `/register`'dan gelir, 30 gün geçerlidir. Hata cevapları `{"detail": "Türkçe mesaj"}` şeklindedir.
+
+### Hesap
+
+| Yöntem | Yol | 🔒 | Gönderilen | Dönen |
+|---|---|---|---|---|
+| GET | `/` | | – | `{"status": "ok"}` |
+| POST | `/register` | | `first_name, last_name, email, password` | `{token, user}` (201); kod e-postayla gider |
+| POST | `/login` | | `email, password` | `{token, user}` |
+| GET | `/me` | 🔒 | – | `user` |
+| POST | `/verify-email` | 🔒 | `code` (6 hane) | `user` |
+| POST | `/resend-code` | 🔒 | – | `{message}` (60 sn bekleme) |
+| PUT | `/me/preferences` | 🔒 | `allergens: [..], diet` | `user` |
+
+`user` = `{id, first_name, last_name, email, email_verified, allergens, diet, preferences_completed}`
+
+### Katalog ve dolap
+
+| Yöntem | Yol | 🔒 | Gönderilen | Dönen |
+|---|---|---|---|---|
+| GET | `/catalog` | | – | `{categories: [{id, name, emoji}], products: [{id, name, category, group, storage, shelf_life_days}]}` |
+| GET | `/pantry` | 🔒 | – | `[item]`, SKT'si en yakın en üstte |
+| POST | `/pantry` | 🔒 | `product_id`, `purchased_at?` (YYYY-MM-DD), `opened?`, `frozen?` | `item` (201) |
+| POST | `/pantry/{id}/open` | 🔒 | – | `item` |
+| POST | `/pantry/{id}/thaw` | 🔒 | – | `item` |
+| DELETE | `/pantry/{id}` | 🔒 | – | boş (204) |
+| GET | `/alerts` | 🔒 | – | `{expired: [item], expiring_soon: [item]}` |
+
+`item` = `{id, product_id, name, category, storage, purchased_at, opened, opened_at, frozen, expires_at, days_left, expired, expiring_soon}`. `days_left` açılmamış paketli üründe `null`.
+
+### Tarifler (#2)
+
+| Yöntem | Yol | 🔒 | Gönderilen | Dönen |
+|---|---|---|---|---|
+| GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category}], page, total, has_more}` |
+| GET | `/recipes/{id}` | | – | `{id, title, image, category, servings, source_url, ingredients, products: [{id, name, always_available}], instructions}` |
+
+Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır.
