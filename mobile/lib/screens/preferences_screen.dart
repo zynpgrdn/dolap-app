@@ -32,7 +32,9 @@ const dietDescriptions = {
 
 class PreferencesScreen extends StatefulWidget {
   final Map<String, dynamic> user;
-  const PreferencesScreen({super.key, required this.user});
+  /// true ise profilden düzenlemek için açılmıştır: kaydedince geri döner.
+  final bool editing;
+  const PreferencesScreen({super.key, required this.user, this.editing = false});
 
   @override
   State<PreferencesScreen> createState() => _PreferencesScreenState();
@@ -58,6 +60,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         diet: _diet,
       );
       if (!mounted) return;
+      if (widget.editing) {
+        Navigator.of(context).pop(user); // güncel kullanıcıyı profile geri gönder
+        return;
+      }
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => homeForUser(user)),
             (_) => false,
@@ -85,25 +91,28 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tercihlerin'),
+        title: Text(widget.editing ? 'Tercihlerini düzenle' : 'Tercihlerin'),
         actions: [
-          IconButton(
-            tooltip: 'Çıkış yap',
-            icon: const Icon(Icons.logout),
-            onPressed: _logout,
-          ),
+          if (!widget.editing)
+            IconButton(
+              tooltip: 'Çıkış yap',
+              icon: const Icon(Icons.logout),
+              onPressed: _logout,
+            ),
         ],
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            Text('Hoş geldin ${widget.user['first_name']}!', style: textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            const Text(
-              'Sana uygun tarifleri önerebilmemiz için alerjenlerini ve beslenme tercihini seç. '
-                  'Bunları daha sonra profilinden değiştirebilirsin.',
-            ),
+            if (!widget.editing) ...[
+              Text('Hoş geldin ${widget.user['first_name']}!', style: textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text(
+                'Sana uygun tarifleri önerebilmemiz için alerjenlerini ve beslenme tercihini seç. '
+                    'Bunları daha sonra profilinden değiştirebilirsin.',
+              ),
+            ],
             const SizedBox(height: 24),
             Text('Alerjenlerin', style: textTheme.titleMedium),
             const SizedBox(height: 8),
@@ -154,7 +163,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   height: 20,
                   width: 20,
                   child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Kaydet ve devam et'),
+                  : Text(widget.editing ? 'Kaydet' : 'Kaydet ve devam et'),
             ),
           ],
         ),
