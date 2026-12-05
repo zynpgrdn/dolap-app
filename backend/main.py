@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import smtplib
 from datetime import date, datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
+from text_utils import slugify
 
 load_dotenv()
 MONGO_URI = os.getenv("MONGO_URI")
@@ -412,4 +414,80 @@ def alerts(user: dict = Depends(current_user)):
     return {
         "expired": [i for i in items if i["expired"]],
         "expiring_soon": [i for i in items if i["expiring_soon"]],
+    }
+
+
+# ---------- Tarifler ----------
+
+recipes = db["recipes"]
+RECIPES_PAGE_SIZE = 20
+
+
+def _search_regex(q: str) -> str:
+    """Türkçe i/ı/İ/I farkını yok sayan, büyük-küçük harf duyarsız arama deseni."""
+    out = []
+    for ch in q.strip():
+        if ch in "iıİI":
+            out.append("[iıİI]")
+        else:
+            out.append(re.escape(ch))
+    return "".join(out)
+
+
+def recipe_summary(r: dict) -> dict:
+    return {
+        "id": r["_id"],
+        "title": r["title"],
+        "image": r.get("image"),
+        "category": r.get("category"),
+    }
+
+
+@app.get("/recipes")
+def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
+    page = max(page, 1)
+    limit = min(max(limit, 1), 50)
+    query = {"title": {"$regex": _search_regex(q), "$options": "i"}} if q.strip() else {}
+    total = recipes.count_documents(query)
+    docs = (
+        recipes.find(query, {"title": 1, "image": 1, "category": 1})
+        .sort("title", 1)
+        .skip((page - 1) * limit)
+        .limit(limit)
+    )
+    return {
+        "items": [recipe_summary(r) for r in docs],
+        "page": page,
+        "total": total,
+        "has_more": page * limit < total,
+    }
+
+
+@app.get("/recipes/{recipe_id}")
+def get_recipe(recipe_id: str):
+    r = recipes.find_one({"_id": recipe_id})
+    if not r:
+        raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
+    ids = r.get("product_ids")
+    if ids is None:  # build_products.py henüz bu alanı yazmadıysa
+        ids = [slugify(n) for n in r.get("ingredient_names", [])]
+    found = {p["_id"]: p for p in products.find({"_id": {"$in": ids}})}
+    matched = []
+    for pid in ids:
+        p = found.get(pid)
+        if p:
+            matched.append({
+                "id": p["_id"],
+                "name": p["name"],
+                "always_available": p.get("always_available", False),
+                # true: genel ad ("tavuk"); bu kategorideki herhangi bir ürün karşılar
+                "is_group": not p.get("selectable", True),
+            })
+    return {
+        **recipe_summary(r),
+        "servings": r.get("servings"),
+        "source_url": r.get("url"),
+        "ingredients": r.get("raw_ingredients", []),
+        "products": matched,
+        "instructions": r.get("instructions", []),
     }

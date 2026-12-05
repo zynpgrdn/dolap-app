@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../chat_service.dart';
+import 'assistant_screen.dart';
 import 'home_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
@@ -16,17 +18,22 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  late Map<String, dynamic> _user = widget.user;
+  final List<ChatMessage> _chatHistory = []; // sekme değişince sohbet kaybolmasın
 
   void _goTo(int i) => setState(() => _index = i);
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(user: widget.user, onGoToTab: _goTo),
+      HomeScreen(user: _user, onGoToTab: _goTo),
       const PantryScreen(),
       const RecipesScreen(),
-      const _ComingSoon(title: 'Asistan', icon: Icons.chat_bubble_outline),
-      ProfileScreen(user: widget.user),
+      AssistantScreen(history: _chatHistory),
+      ProfileScreen(
+        user: _user,
+        onUserUpdated: (u) => setState(() => _user = u),
+      ),
     ];
 
     return Scaffold(
