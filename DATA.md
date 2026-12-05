@@ -14,7 +14,7 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 
 ### `users`
 
-```json
+```js
 {
   "_id": ObjectId("..."),
   "first_name": "Zeynep",
@@ -40,7 +40,7 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 
 Kategoriler ve ürünler aynı koleksiyonda, bir ağaç olarak durur: kategori → (alt grup) → ürün.
 
-```json
+```js
 {
   "_id": "kasar-peyniri",
   "name": "Kaşar peyniri",
@@ -78,7 +78,7 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 
 ### `recipes`
 
-```json
+```js
 {
   "_id": "mercimek-corbasi-tarifi",
   "url": "https://www.nefisyemektarifleri.com/mercimek-corbasi-tarifi/",
@@ -95,15 +95,41 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 
 - `raw_ingredients`: sitedeki malzeme satırları, olduğu gibi. Ekranda bunlar gösterilir.
 - `ingredient_names`: `build_products.py`'nin her satırdan çıkardığı ürün adları. Bir ad ürün olarak katalogdaysa ürünün `_id`'si = `slugify(ad)` (ör. `kırmızı mercimek` → `kirmizi-mercimek`).
-- - `product_ids`: katalogda eşleşen ürünlerin id'leri. `unmatched_names`: katalogda olmayan malzemeler. `fully_matched`: hepsi eşleştiyse `true`.
+- `product_ids`: katalogda eşleşen ürünlerin id'leri. `unmatched_names`: katalogda olmayan malzemeler. `fully_matched`: hepsi eşleştiyse `true`.
 - `allergens`: tüm malzemelerin alerjenleri. Katalogda olmayan malzemelerinki de adından bulunur.
 - `animal`: `meat`, `fish`, `dairy`, `egg`, `honey`.
 - `diet`: tarifi yiyebilecek en kısıtlı beslenme. Et/balık varsa `none`, süt/yumurta/bal varsa `vegetarian`, yoksa `vegan`. Kullanıcı vegan ise sadece `vegan`; vejetaryen ise `vegan` ve `vegetarian` tarifler uygundur.
-- Planlanan alan: `course` (#8).
+- `course`: tarifin türü (#8). `courses.py` önce `category`'ye, bulamazsa başlığa bakarak yazar; bulunamazsa `null`.
+
+| `course` | Ekranda |
+|---|---|
+| `main` | Ana yemek |
+| `soup` | Çorba |
+| `salad` | Salata |
+| `side` | Pilav / Makarna |
+| `meze` | Meze / Zeytinyağlı |
+| `pastry` | Hamur işi |
+| `dessert` | Tatlı |
+| `breakfast` | Kahvaltılık |
+| `drink` | İçecek |
+
+"Yanına ne yapsam" modunda seçilen tarifin türüne göre önerilecek türler (öncelik sırasıyla). Kodda: `courses.py` → `COURSE_PAIRS`.
+
+| Seçilen | Yanına |
+|---|---|
+| Ana yemek | çorba, salata, pilav/makarna, meze |
+| Çorba | ana yemek, salata, hamur işi |
+| Pilav / Makarna | ana yemek, salata |
+| Salata | ana yemek, çorba, hamur işi |
+| Meze | ana yemek, salata |
+| Hamur işi | çorba, salata, içecek |
+| Kahvaltılık | hamur işi, içecek |
+| Tatlı | içecek |
+| İçecek | tatlı, hamur işi |
 
 ### `pantry`
 
-```json
+```js
 {
   "_id": ObjectId("..."),
   "user_id": ObjectId("..."),
@@ -160,7 +186,7 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
-| GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category}], page, total, has_more}` |
-| GET | `/recipes/{id}` | | – | `{id, title, image, category, servings, source_url, ingredients, products: [{id, name, always_available}], instructions}` |
+| GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
+| GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available}], instructions}` |
 
 Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır.
