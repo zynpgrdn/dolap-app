@@ -5,6 +5,7 @@ import 'assistant_screen.dart';
 import 'home_screen.dart';
 import 'pantry_screen.dart';
 import 'profile_screen.dart';
+import 'recipes_screen.dart';
 
 /// Girişten sonraki ana iskelet: alt menü + sekmeler.
 class MainShell extends StatefulWidget {
@@ -27,7 +28,7 @@ class _MainShellState extends State<MainShell> {
     final pages = [
       HomeScreen(user: _user, onGoToTab: _goTo),
       const PantryScreen(),
-      const _ComingSoon(title: 'Tarifler', icon: Icons.restaurant_menu),
+      const RecipesScreen(),
       AssistantScreen(history: _chatHistory),
       ProfileScreen(
         user: _user,
