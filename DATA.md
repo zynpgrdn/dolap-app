@@ -7,8 +7,8 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 | Koleksiyon | Ne tutar | Kim yazar |
 |---|---|---|
 | `users` | Kullanıcılar, alerjen ve diyet tercihleri | `/register`, `/verify-email`, `/me/preferences` |
-| `products` | Ürün kataloğu: 19 kategori + ~190 ürün | `build_products.py` |
-| `recipes` | Scrape edilen tarifler (~3000) | `scrape_recipes.py`, `build_products.py` |
+| `products` | Ürün kataloğu: 19 kategori + birkaç yüz ürün (sayı `build_products.py` çıktısında) | `build_products.py` |
+| `recipes` | Scrape edilen tarifler (~10.000) | `scrape_recipes.py`, `build_products.py` |
 | `pantry` | Kullanıcıların dolabındaki ürünler | `/pantry` uç noktaları |
 | `scrape_skipped` | Tarif olmadığı için atlanan adresler | `scrape_recipes.py` |
 
@@ -71,6 +71,7 @@ Kategoriler ve ürünler aynı koleksiyonda, bir ağaç olarak durur: kategori �
 | `allergens` | Kategoriden gelenler + addan bulunanlar (ör. `dairy` → `lactose`) |
 | `animal` | `meat`, `fish`, `dairy`, `egg`, `honey`. Vejetaryen `meat` ve `fish`'i, vegan hepsini eler |
 | `always_available` | Tuz ve su: her zaman var sayılır, katalogda gösterilmez |
+| `featured` | `true`: en az 5 tarifte geçen popüler ürün, kategori sayfasında görünür. `false`: 2–4 tarifte geçen nadir ürün, sadece aramada çıkar |
 | `search_terms` | Tariflerde bu ürünün geçtiği yazımlar |
 | `recipe_count` | Kaç tarifte geçtiği |
 
@@ -95,7 +96,8 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 
 - `raw_ingredients`: sitedeki malzeme satırları, olduğu gibi. Ekranda bunlar gösterilir.
 - `ingredient_names`: `build_products.py`'nin her satırdan çıkardığı ürün adları. Bir ad ürün olarak katalogdaysa ürünün `_id`'si = `slugify(ad)` (ör. `kırmızı mercimek` → `kirmizi-mercimek`).
-- `product_ids`: katalogda eşleşen ürünlerin id'leri. `unmatched_names`: katalogda olmayan malzemeler. `fully_matched`: hepsi eşleştiyse `true`.
+- `product_ids`: katalogda eşleşen ürünlerin id'leri. Genel adlar ("tavuk", "et", "peynir", "balık") ürün değil kategori id'si olarak yazılır (`chicken`, `red-meat`, `cheese`, `seafood`): o kategorideki herhangi bir ürün dolaptaysa karşılanmış sayılır. `unmatched_names`: katalogda olmayan malzemeler. `fully_matched`: zorunlu malzemelerin hepsi eşleştiyse `true`.
+- `optional_product_ids`, `optional_unmatched_names`: isteğe bağlı malzemeler ("isteğe bağlı", "süslemek için", "üzeri için", "varsa" yazan satırlar ve "Üzeri için:" gibi başlıkların altındakiler). Öneride dolapta olmaları gerekmez; alerjen ve diyet hesabına yine dahildir.
 - `allergens`: tüm malzemelerin alerjenleri. Katalogda olmayan malzemelerinki de adından bulunur.
 - `animal`: `meat`, `fish`, `dairy`, `egg`, `honey`.
 - `diet`: tarifi yiyebilecek en kısıtlı beslenme. Et/balık varsa `none`, süt/yumurta/bal varsa `vegetarian`, yoksa `vegan`. Kullanıcı vegan ise sadece `vegan`; vejetaryen ise `vegan` ve `vegetarian` tarifler uygundur.
@@ -172,7 +174,7 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
-| GET | `/catalog` | | – | `{categories: [{id, name, emoji}], products: [{id, name, category, group, storage, shelf_life_days}]}` |
+| GET | `/catalog` | | – | `{categories: [{id, name, emoji}], products: [{id, name, category, group, storage, shelf_life_days, featured}]}` |
 | GET | `/pantry` | 🔒 | – | `[item]`, SKT'si en yakın en üstte |
 | POST | `/pantry` | 🔒 | `product_id`, `purchased_at?` (YYYY-MM-DD), `opened?`, `frozen?` | `item` (201) |
 | POST | `/pantry/{id}/open` | 🔒 | – | `item` |
@@ -187,6 +189,6 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
 | GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
-| GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available}], instructions}` |
+| GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional}], instructions}` |
 
-Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır.
+Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır. `is_group: true` olanlar bir kategoridir (ör. `chicken`); dolapta `category` ya da `parent`'ı bu id olan herhangi bir ürün varsa karşılanmış sayılır.
