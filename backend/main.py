@@ -468,16 +468,20 @@ def get_recipe(recipe_id: str):
     r = recipes.find_one({"_id": recipe_id})
     if not r:
         raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
-    names = r.get("ingredient_names", [])
-    found = {p["_id"]: p for p in products.find({"_id": {"$in": [slugify(n) for n in names]}})}
+    ids = r.get("product_ids")
+    if ids is None:  # build_products.py henüz bu alanı yazmadıysa
+        ids = [slugify(n) for n in r.get("ingredient_names", [])]
+    found = {p["_id"]: p for p in products.find({"_id": {"$in": ids}})}
     matched = []
-    for n in names:
-        p = found.get(slugify(n))
+    for pid in ids:
+        p = found.get(pid)
         if p:
             matched.append({
                 "id": p["_id"],
                 "name": p["name"],
                 "always_available": p.get("always_available", False),
+                # true: genel ad ("tavuk"); bu kategorideki herhangi bir ürün karşılar
+                "is_group": not p.get("selectable", True),
             })
     return {
         **recipe_summary(r),
