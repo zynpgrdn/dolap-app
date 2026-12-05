@@ -17,7 +17,7 @@ from pymongo import MongoClient, UpdateOne
 
 from text_utils import ALIASES, ingredient_names, resolve, slugify, tr_lower
 
-MIN_RECIPES = 15   # bir ad en az bu kadar tarifte geçerse ürün olur
+MIN_RECIPES = 5    # bir ad en az bu kadar tarifte geçerse ürün olur (#9: 15 → 5)
 
 # (id, ad, ebeveyn, emoji, sıra, saklama, varsayılan gün, kategoriden gelen alerjen/hayvansal)
 CATEGORIES = [
@@ -51,49 +51,60 @@ CATEGORY_KEYWORDS = {
     "seafood": ["balık", "somon", "hamsi", "levrek", "çipura", "karides", "midye", "kalamar",
                 "ahtapot", "ton balığı", "uskumru", "palamut", "alabalık", "istavrit"],
     "cheese": ["peynir", "peyniri", "kaşar", "lor", "mozzarella", "parmesan", "cheddar", "labne",
-               "mascarpone"],
+               "mascarpone", "quark"],
     "dairy": ["süt", "yoğurt", "tereyağı", "krema", "kaymak", "ayran", "süt tozu", "süzme yoğurt"],
-    "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve"],
+    "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve",
+                  "nutella", "lotus kreması", "marmelat"],
     "greens": ["maydanoz", "dereotu", "roka", "marul", "nane", "taze nane", "yeşil soğan",
                "fesleğen", "reyhan", "tere", "semizotu", "kişniş"],
     "vegetables": ["soğan", "sarımsak", "domates", "biber", "patates", "havuç", "patlıcan",
                    "kabak", "bal kabağı", "mantar", "salatalık", "ıspanak", "pırasa", "lahana",
                    "karnabahar", "brokoli", "bezelye", "fasulye", "taze fasulye", "bamya",
-                   "kereviz", "turp", "pancar", "mısır", "enginar", "kapya biber", "salatalık turşusu"],
+                   "kereviz", "turp", "pancar", "mısır", "enginar", "kapya biber", "salatalık turşusu",
+                   "biberi", "mantarı", "asma yaprağı", "pazı", "yer elması", "karalahana",
+                   "börülce"],
     "fruits": ["limon", "elma", "muz", "portakal", "çilek", "armut", "üzüm", "nar", "ayva",
                "kivi", "ananas", "şeftali", "kiraz", "vişne", "kayısı", "mandalina", "avokado",
-               "limon suyu", "portakal suyu", "limon kabuğu", "hurma", "yaban mersini"],
+               "limon suyu", "portakal suyu", "limon kabuğu", "hurma", "yaban mersini",
+               "erik", "eriği", "frambuaz", "orman meyvesi", "nektarin", "kestane",
+               "ahududu", "böğürtlen", "karpuz", "kavun"],
     "grains": ["un", "buğday unu", "pirinç", "bulgur", "makarna", "şehriye", "irmik", "mercimek",
                "nohut", "kuru fasulye", "barbunya", "yulaf", "nişasta", "mısır unu", "galeta unu",
-               "erişte", "kuskus", "kinoa", "mısır nişastası", "pirinç unu", "buğday"],
+               "erişte", "kuskus", "kinoa", "mısır nişastası", "pirinç unu", "buğday", "yarma",
+               "karabuğday", "tarhana"],
     "bakery": ["ekmek", "yufka", "lavaş", "bazlama", "milföy", "pide", "tortilla", "ekmek içi",
-               "baklava yufkası", "kadayıf", "kuru ekmek"],
+               "baklava yufkası", "kadayıf", "kuru ekmek", "güllaç yaprağı"],
     "nuts": ["ceviz", "badem", "fındık", "fıstık", "yer fıstığı", "antep fıstığı", "susam",
              "kaju", "kuru üzüm", "kuru kayısı", "hindistan cevizi", "çam fıstığı", "kuru incir",
              "kuş üzümü", "tohumu", "keten tohumu", "chia tohumu", "haşhaş"],
     "oils": ["yağ", "yağı", "sıvı yağ", "zeytinyağı", "zeytin yağı", "margarin"],
     "spices": ["karabiber", "pul biber", "toz biber", "kimyon", "kekik", "kuru nane", "tarçın",
                "zerdeçal", "sumak", "yenibahar", "karanfil", "zencefil", "köri", "isot", "defne",
-               "defne yaprağı", "muskat", "çörek otu", "baharat", "vegeta", "sebze tozu"],
+               "defne yaprağı", "muskat", "çörek otu", "baharat", "vegeta", "sebze tozu",
+               "mahlep", "biberiye", "sebze çeşnisi", "kakule", "rezene", "köfte baharatı",
+               "baharatı"],
     "sauces": ["salça", "salçası", "domates salçası", "biber salçası", "ketçap", "mayonez",
                "hardal", "sirke", "nar ekşisi", "soya sosu", "sos", "sosu", "tahin",
-               "domates püresi", "bulyon"],
+               "domates püresi", "bulyon", "turşu", "turşusu"],
     "baking": ["şeker", "toz şeker", "pudra şekeri", "esmer şeker", "kabartma tozu", "vanilin",
                "kakao", "maya", "kuru maya", "yaş maya", "çikolata", "bitter çikolata",
-               "jelatin", "karbonat", "bisküvi", "kek", "krem şanti", "vanilya şekeri"],
+               "jelatin", "karbonat", "bisküvi", "kek", "krem şanti", "vanilya şekeri",
+               "puding tozu", "gıda boyası", "pasta kreması", "dondurma"],
     "basics": ["tuz", "su"],
 }
 
 # Ürün adında geçen kelime -> alerjen / hayvansal (kategoriden gelenlere eklenir)
 ALLERGEN_KEYWORDS = {
     "gluten": ["un", "buğday", "bulgur", "makarna", "şehriye", "irmik", "erişte", "yulaf",
-               "galeta", "bisküvi", "kuskus", "arpa", "çavdar", "soya sosu", "kadayıf", "kek"],
-    "lactose": ["süt", "peynir", "peyniri", "kaymak", "krema", "tereyağı", "yoğurt", "krem şanti"],
+               "galeta", "bisküvi", "kuskus", "arpa", "çavdar", "soya sosu", "kadayıf", "kek",
+               "tarhana", "lotus kreması"],
+    "lactose": ["süt", "peynir", "peyniri", "kaymak", "krema", "tereyağı", "yoğurt", "krem şanti",
+                "dondurma", "nutella", "tarhana"],
     "egg": ["yumurta", "mayonez"],
     "shellfish": ["karides", "midye", "kalamar", "ahtapot", "yengeç"],
     "peanut": ["yer fıstığı", "fıstık ezmesi"],
     "almond": ["badem"],
-    "hazelnut": ["fındık", "çikolata kreması"],
+    "hazelnut": ["fındık", "çikolata kreması", "nutella"],
     "walnut": ["ceviz"],
     "sesame": ["susam", "tahin"],
     "soy": ["soya"],
@@ -101,7 +112,8 @@ ALLERGEN_KEYWORDS = {
 ANIMAL_KEYWORDS = {
     "egg": ["yumurta", "mayonez"],
     "honey": ["bal"],
-    "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak"],
+    "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak", "dondurma", "nutella",
+              "tarhana"],
     "meat": ["jelatin", "et suyu", "tavuk suyu"],
 }
 # Bu ifadeler alerjen/hayvansal aramasından önce addan silinir (yanlış eşleşmeyi önler)
@@ -128,7 +140,24 @@ OVERRIDES = {
 }
 # Ürün olmasını istemediğiniz adlar (rapora bakıp ekleyin)
 IGNORE = {"malzemeler", "hamuru", "sosu", "üzeri", "süslemek", "servis", "isteğe", "tarif",
-          "glutensiz"}
+          "glutensiz", "sütlü", "sarısı", "kabuğu", "kavrulmuş", "kuru", "acı", "sarı",
+          "kırmızı", "yeşil", "file", "konserve", "meyve", "olarak", "taze", "varsa", "yoksa",
+          "ben", "çay bardağından", "kabukları", "dondurulmuş", "karışık", "ayrılacak",
+          "bitter", "ortalama", "sade", "daha", "olacak", "eklenecek", "kullanılacak",
+          "ucu", "garnitür", "baharatlar"}
+
+# Genel adlar ürün değil, kategoriye bağlanır: tarif "tavuk" diyorsa dolaptaki
+# herhangi bir tavuk ürünü (göğüs, but...) karşılar. recipes.product_ids'e kategori id'si yazılır.
+GENERIC_GROUPS = {
+    "tavuk": "chicken", "tavuk eti": "chicken", "piliç": "chicken",
+    "et": "red-meat", "kırmızı et": "red-meat", "dana eti": "red-meat", "dana": "red-meat",
+    "kuzu eti": "red-meat", "kuzu": "red-meat",
+    "dana antrikot": "red-meat", "biftek": "red-meat", "kavurma": "red-meat",
+    "but": "chicken",
+    "balık": "seafood",
+    "peynir": "cheese",
+    "yeşillik": "greens",
+}
 
 
 def _has(name: str, kw: str) -> bool:
@@ -190,7 +219,7 @@ def build_catalog(counts: Counter) -> list[dict]:
         aliases_of.setdefault(target, []).append(alias)
 
     for name, count in counts.items():
-        if count < MIN_RECIPES or name in IGNORE:
+        if count < MIN_RECIPES or name in IGNORE or name in GENERIC_GROUPS:
             continue
         cat_id, allergens, animal = classify(name)
         _, cat_name, parent, _, _, storage, days, _, _ = cats[cat_id]
@@ -260,6 +289,14 @@ def main():
     for rid, names in resolved_by_recipe.items():
         product_ids, unmatched, allergens, animal = [], [], set(), set()
         for n in names:
+            group = GENERIC_GROUPS.get(n)
+            if group:
+                # Genel ad: kategoriye bağla ("tavuk" → chicken)
+                product_ids.append(group)
+                _, a, an = classify(n)
+                allergens |= set(a) | set(CATS[group][7])
+                animal |= set(an) | set(CATS[group][8])
+                continue
             p = by_id.get(slugify(n))
             if p:
                 product_ids.append(p["_id"])
@@ -300,7 +337,7 @@ def main():
     other = [d["name"] for d in items if d["parent"] == "other"]
     print(f"{len(updates)} tarif işlendi, {len(counts)} farklı malzeme adı bulundu.")
     print(f"{len(items)} ürün oluşturuldu (en az {MIN_RECIPES} tarifte geçenler).")
-    print(f"Kategorisi bulunamayan ('Diğer'e düşen) {len(other)} ürün: {', '.join(other[:40])}")
+    print(f"Kategorisi bulunamayan ('Diğer'e düşen) {len(other)} ürün: {', '.join(sorted(other))}")
     print(f"Tüm malzemeleri katalogla eşleşen tarif: {fully} / {len(updates)}")
     print(f"Diyet dağılımı: vegan {diets['vegan']}, vejetaryen {diets['vegetarian']}, "
           f"diğer {diets['none']}")
