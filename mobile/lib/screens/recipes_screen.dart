@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../recipes_api.dart';
 
+import 'recipe_detail_screen.dart';
+
 /// "Tarifler" sekmesi: arama + aşağı kaydırdıkça yüklenen liste (#6).
 class RecipesScreen extends StatefulWidget {
   const RecipesScreen({super.key});
@@ -130,7 +132,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       itemCount: _items.length + (showFooter ? 1 : 0),
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) => const SizedBox(height: 10), 
       itemBuilder: (context, i) {
         if (i == _items.length) {
           return _error != null
@@ -209,7 +211,7 @@ class RecipeImage extends StatelessWidget {
       width: width,
       height: height,
       fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => placeholder,
+      errorBuilder: (_, _, _) => placeholder,
     );
   }
 }
