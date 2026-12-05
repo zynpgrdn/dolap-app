@@ -69,7 +69,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       final q = _trLower(_query);
       return _products.where((p) => _trLower(p['name']).contains(q)).toList();
     }
-    return _products.where((p) => p['category'] == _selectedCategory).toList();
+    // Kategori sayfasında sadece popüler ürünler; nadir olanlar (featured: false) aramada çıkar
+    return _products
+        .where((p) => p['category'] == _selectedCategory && p['featured'] != false)
+        .toList();
   }
 
   Future<void> _add(Map<String, dynamic> product) async {

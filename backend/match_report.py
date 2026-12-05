@@ -12,16 +12,18 @@ from collections import Counter
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
-from build_products import MIN_RECIPES
 
 
 def main():
     load_dotenv()
     db = MongoClient(os.getenv("MONGO_URI"))[os.getenv("DB_ADI", "dolap_app")]
-    fields = {"title": 1, "product_ids": 1, "unmatched_names": 1}
+    fields = {"title": 1, "product_ids": 1, "unmatched_names": 1, "optional_product_ids": 1,
+              "optional_unmatched_names": 1}
     recipes = list(db["recipes"].find({}, fields))
-    if not recipes or "product_ids" not in recipes[0]:
-        raise SystemExit("Önce build_products.py'yi çalıştır.")
+    missing = sum(1 for r in recipes if "product_ids" not in r)
+    if not recipes or missing:
+        raise SystemExit(f"{missing} tarifte eşleşme bilgisi yok. Önce build_products.py'yi "
+                         "hatasız çalıştır.")
 
     matched_total = sum(len(r.get("product_ids", [])) for r in recipes)
     unmatched = Counter(n for r in recipes for n in r.get("unmatched_names", []))
@@ -39,12 +41,9 @@ def main():
     print(f"Sadece 1 malzemesi eşleşmeyen tarif: {sum(one_missing.values())}")
     print(f"Farklı eşleşmeyen ad: {len(unmatched)}")
 
-    # Eşik düşürülürse (daha az tarifte geçen adlar da ürün olursa) kaç tarif tamamlanır?
-    print(f"\nMIN_RECIPES eşiği (şu an {MIN_RECIPES}) düşürülürse tam eşleşen tarif:")
-    for threshold in (10, 8, 5, 3):
-        ok = sum(1 for r in recipes
-                 if all(unmatched[x] >= threshold for x in r.get("unmatched_names", [])))
-        print(f"  {threshold:2} → {ok} (%{100 * ok / n:.1f})")
+    optional = sum(len(r.get("optional_product_ids", [])) + len(r.get("optional_unmatched_names", []))
+                   for r in recipes)
+    print(f"İsteğe bağlı sayılan malzeme (zorunlu değil): {optional}")
 
     print("\nEn sık eşleşmeyen 50 ad (kaç tarifte / kaç tarifte TEK eksik bu):")
     for name, count in unmatched.most_common(50):

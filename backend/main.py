@@ -257,6 +257,8 @@ def catalog():
                 "group": p["group"],
                 "storage": p["storage"],
                 "shelf_life_days": p["shelf_life_days"],
+                # false: nadir ürün; kategori sayfasında gösterilmez, sadece aramada çıkar
+                "featured": p.get("featured", True),
             }
             for p in items
         ],
@@ -471,12 +473,15 @@ def get_recipe(recipe_id: str):
     ids = r.get("product_ids")
     if ids is None:  # build_products.py henüz bu alanı yazmadıysa
         ids = [slugify(n) for n in r.get("ingredient_names", [])]
-    found = {p["_id"]: p for p in products.find({"_id": {"$in": ids}})}
+    optional_ids = r.get("optional_product_ids", [])
+    found = {p["_id"]: p for p in products.find({"_id": {"$in": ids + optional_ids}})}
     matched = []
-    for pid in ids:
+    for pid in ids + optional_ids:
         p = found.get(pid)
         if p:
             matched.append({
+                # true: isteğe bağlı ("üzeri için ceviz"); dolapta olmasa da tarif yapılabilir
+                "optional": pid in optional_ids and pid not in ids,
                 "id": p["_id"],
                 "name": p["name"],
                 "always_available": p.get("always_available", False),
