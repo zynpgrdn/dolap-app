@@ -1,7 +1,7 @@
-/// Asistan (chatbot) ile konuşan katman.
-/// Şimdilik SAHTE cevaplar döner; #14'te gerçek `POST /chat` isteğiyle değiştirilecek.
-/// Ekran sadece ChatService.send'i çağırdığı için o gün ekranda hiçbir şey değişmeyecek.
+/// Asistan (chatbot) ile konuşan katman: backend'deki `POST /chat`'i çağırır (#14).
 library;
+
+import 'api_service.dart';
 
 class ChatRecipe {
   final String id;
@@ -34,39 +34,17 @@ class ChatMessage {
 
 class ChatService {
   static Future<ChatReply> send(String message) async {
-    // Gerçek sunucu varmış gibi biraz bekle, yükleniyor göstergesi görünsün.
-    await Future.delayed(const Duration(milliseconds: 900));
-    final m = message.toLowerCase();
-
-    if (m.contains('yumurta')) {
-      return const ChatReply(
-        text: 'Yumurtayla yapabileceğin birkaç tarif buldum:',
-        recipes: [
-          ChatRecipe(id: 'demo-1', title: 'Menemen', subtitle: 'Kahvaltılık'),
-          ChatRecipe(id: 'demo-2', title: 'Çılbır', subtitle: 'Kahvaltılık'),
-        ],
-      );
-    }
-    if (m.contains('tavuk')) {
-      return const ChatReply(
-        text: 'Tavukla şunları yapabilirsin:',
-        recipes: [
-          ChatRecipe(id: 'demo-3', title: 'Tavuk Sote', subtitle: 'Ana yemek'),
-          ChatRecipe(id: 'demo-4', title: 'Fırında Tavuk Baget', subtitle: 'Ana yemek'),
-        ],
-      );
-    }
-    if (m.contains('çorba') || m.contains('mercimek')) {
-      return const ChatReply(
-        text: 'İşte tarifi:',
-        recipes: [
-          ChatRecipe(id: 'demo-5', title: 'Mercimek Çorbası', subtitle: 'Çorba'),
-        ],
-      );
-    }
-    return const ChatReply(
-      text: 'Şimdilik deneme modundayım 🙂 Elindeki malzemeleri ya da '
-          'yapmak istediğin yemeği yazarsan sana tarif önereceğim.',
-    );
+    final data = await ApiService.chat(message);
+    final recipes = (data['recipes'] as List? ?? const [])
+        .map((r) => Map<String, dynamic>.from(r as Map))
+        .map((r) => ChatRecipe(
+              id: r['id'] as String,
+              title: r['title'] as String,
+              // "Ana yemek", "Çorba"... yoksa sitedeki kategori
+              subtitle: (r['course_name'] ?? r['category']) as String?,
+              imageUrl: r['image'] as String?,
+            ))
+        .toList();
+    return ChatReply(text: (data['reply'] as String?) ?? '', recipes: recipes);
   }
 }

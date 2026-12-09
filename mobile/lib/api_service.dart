@@ -120,4 +120,17 @@ class ApiService {
         .timeout(_timeout);
     return _parse(r);
   }
+
+  /// Asistan: mesajı gönderir, {reply, recipes, understood} döner (#14).
+  /// Model cevabı birkaç saniye sürebildiği için zaman aşımı daha uzun.
+  static Future<Map<String, dynamic>> chat(String message) async {
+    final r = await http
+        .post(
+      Uri.parse('$apiBaseUrl/chat'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'message': message}),
+    )
+        .timeout(const Duration(seconds: 30));
+    return _parse(r);
+  }
 }

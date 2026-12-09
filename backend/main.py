@@ -15,6 +15,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
+from chatbot import answer_chat
 from text_utils import slugify
 
 load_dotenv()
@@ -496,3 +497,14 @@ def get_recipe(recipe_id: str):
         "products": matched,
         "instructions": r.get("instructions", []),
     }
+
+
+# ---------- Asistan (#14) ----------
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/chat")
+def chat(body: ChatRequest, user: dict = Depends(current_user)):
+    return answer_chat(body.message.strip(), user, products, recipes)
