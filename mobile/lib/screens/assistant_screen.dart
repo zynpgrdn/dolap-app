@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../api_service.dart';
 import '../chat_service.dart';
+import 'recipe_detail_screen.dart';
 
 const _exampleQuestions = [
   'Elimde yumurta ve domates var, ne yapabilirim?',
@@ -44,8 +46,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ChatReply reply;
     try {
       reply = await ChatService.send(text);
-    } catch (_) {
-      reply = const ChatReply(text: 'Bir sorun oldu, tekrar dener misin?');
+    } catch (e) {
+      reply = ChatReply(text: errorMessage(e));
     }
     // Kullanıcı bu sırada başka sekmeye geçmiş olsa da cevap geçmişe eklensin.
     _messages.add(ChatMessage.bot(reply));
@@ -66,10 +68,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   void _openRecipe(ChatRecipe recipe) {
-    // Tarif detay ekranı Başak'ın #6'sında yazılıyor; hazır olunca buradan açılacak.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${recipe.title}" tarifinin detayı yakında')),
-    );
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RecipeDetailScreen(recipeId: recipe.id, title: recipe.title),
+    ));
   }
 
   @override
