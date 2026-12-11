@@ -15,11 +15,8 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
-<<<<<<< HEAD
 from courses import COURSE_PAIRS
-=======
 from chatbot import answer_chat
->>>>>>> 27cd793328601483ea5c0016628f1d2550e09100
 from text_utils import slugify
 
 load_dotenv()
