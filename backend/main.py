@@ -15,7 +15,11 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
+<<<<<<< HEAD
 from courses import COURSE_PAIRS
+=======
+from chatbot import answer_chat
+>>>>>>> 27cd793328601483ea5c0016628f1d2550e09100
 from text_utils import slugify
 
 load_dotenv()
@@ -610,3 +614,13 @@ def recommendations(
             for r, soonest in found[:RECOMMEND_LIMIT]
         ],
     }
+
+# ---------- Asistan (#14) ----------
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/chat")
+def chat(body: ChatRequest, user: dict = Depends(current_user)):
+    return answer_chat(body.message.strip(), user, products, recipes)
