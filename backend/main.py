@@ -15,6 +15,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
+from courses import COURSE_PAIRS
 from text_utils import slugify
 
 load_dotenv()
@@ -495,4 +496,117 @@ def get_recipe(recipe_id: str):
         "ingredients": r.get("raw_ingredients", []),
         "products": matched,
         "instructions": r.get("instructions", []),
+    }
+
+# ---------- Öneri motoru (#11) ----------
+
+# Kullanıcının diyetine göre yiyebileceği tarif diyetleri (DATA.md → recipes.diet)
+DIET_OK = {
+    "vegan": ["vegan"],
+    "vegetarian": ["vegan", "vegetarian"],
+    "none": ["vegan", "vegetarian", "none"],
+}
+RECOMMEND_LIMIT = 30
+NO_EXPIRY = 10_000  # SKT'si başlamamış (açılmamış) ürünler sıralamada en sona
+
+
+def _parents() -> dict:
+    """Ürün/grup id'si -> bir üstünün id'si (kategorilerde None)."""
+    return {p["_id"]: p.get("parent") for p in products.find({}, {"parent": 1})}
+
+
+def _with_ancestors(pid: str, parents: dict) -> list[str]:
+    """Ürün + üstleri: kasar-peyniri -> [kasar-peyniri, cheese, dairy].
+    Sadece yukarı çıkar; kardeş alt türler (beyaz peynir) eklenmez."""
+    chain = []
+    while pid and pid not in chain:  # yanlış veride sonsuz döngüye girmesin
+        chain.append(pid)
+        pid = parents.get(pid)
+    return chain
+
+
+def _owned(user: dict, parents: dict) -> dict[str, int]:
+    """Kullanıcının elindekiler: id -> SKT'ye kalan gün (en yakını).
+    Dolaptaki ürünlerin üst grupları da eklenir. Süresi geçmiş ürünler sayılmaz."""
+    owned: dict[str, int] = {}
+    for item in user_pantry(user):
+        if item["expired"]:
+            continue
+        days = item["days_left"] if item["days_left"] is not None else NO_EXPIRY
+        for pid in _with_ancestors(item["product_id"], parents):
+            owned[pid] = min(days, owned.get(pid, NO_EXPIRY))
+    return owned
+
+
+@app.get("/recommendations")
+def recommendations(
+    mode: str = "expiring",
+    product_id: str | None = None,
+    recipe_id: str | None = None,
+    user: dict = Depends(current_user),
+):
+    """Dolaptakilerle yapılabilecek tarifler.
+    mode=expiring: SKT'si yaklaşanları kullananlar önce
+    mode=ingredient&product_id=...: seçilen malzemeyi kullananlar
+    mode=side&recipe_id=...: seçilen tarifin yanına uygun türdekiler (COURSE_PAIRS)"""
+    if mode not in ("expiring", "ingredient", "side"):
+        raise HTTPException(status_code=400, detail="mode: expiring, ingredient ya da side olmalı.")
+
+    parents = _parents()
+    owned = _owned(user, parents)
+    always = {p["_id"] for p in products.find({"always_available": True}, {"_id": 1})}
+    allowed = list(owned.keys() | always)
+
+    query = {
+        "fully_matched": True,
+        # zorunlu ürünlerin hiçbiri "elindekiler" dışında olmasın
+        "product_ids": {"$not": {"$elemMatch": {"$nin": allowed}}},
+        "allergens": {"$nin": user.get("allergens") or []},
+        "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
+    }
+    pair_order: list[str] = []
+
+    if mode == "ingredient":
+        if not product_id:
+            raise HTTPException(status_code=400, detail="Bir malzeme seçin (product_id).")
+        # "tavuk göğsü" seçildiyse genel "tavuk" isteyen tarifler de gelsin
+        query["product_ids"]["$in"] = _with_ancestors(product_id, parents)
+
+    elif mode == "side":
+        if not recipe_id:
+            raise HTTPException(status_code=400, detail="Bir tarif seçin (recipe_id).")
+        base = recipes.find_one({"_id": recipe_id}, {"course": 1})
+        if not base:
+            raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
+        pair_order = COURSE_PAIRS.get(base.get("course"), [])
+        if not pair_order:
+            raise HTTPException(status_code=400, detail="Bu tarifin türü belli olmadığı için yanına öneri yapılamıyor.")
+        query["course"] = {"$in": pair_order}
+        query["_id"] = {"$ne": recipe_id}
+
+    found = []
+    for r in recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1, "product_ids": 1}):
+        days = [owned[p] for p in r.get("product_ids", []) if p in owned]
+        if not days:  # sadece tuz/su ile yapılan "tarifleri" atla
+            continue
+        found.append((r, min(days)))
+
+    def sort_key(x):
+        r, soonest = x
+        pair_rank = pair_order.index(r["course"]) if pair_order else 0
+        return (pair_rank, soonest, r["title"])
+
+    found.sort(key=sort_key)
+    return {
+        "mode": mode,
+        "total": len(found),
+        "items": [
+            {
+                **recipe_summary(r),
+                "course": r.get("course"),
+                # tarifte kullanılan, SKT'si en yakın ürünün kalan günü (None: hepsi açılmamış)
+                "soonest_days": None if soonest >= NO_EXPIRY else soonest,
+            }
+            for r, soonest in found[:RECOMMEND_LIMIT]
+        ],
     }
