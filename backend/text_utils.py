@@ -152,7 +152,8 @@ _NOISE = [
     "su bardağı", "çay bardağı", "yemek kaşığı", "tatlı kaşığı", "çay kaşığı",
     "kahve kaşığı", "kahve fincanı", "orta boy", "büyük boy", "küçük boy",
     "bir tutam", "bir miktar", "yeteri kadar", "yeterince", "aldığı kadar",
-    "göz kararı", "isteğe bağlı", "isteğe göre", "arzuya göre", "oda sıcaklığında",
+    "göz kararı", "isteğe bağlı", "isteğe göre", "isteğinize göre", "tercihinize göre",
+    "istenilirse", "istenirse", "isterseniz", "arzuya göre", "oda sıcaklığında",
     "küp küp", "ince ince", "çeyrek", "yarım", "buçuk", "birkaç", "biraz",
     "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "on",
     "tutam", "avuç", "demet", "diş", "adet", "tane", "paket", "kase", "kutu",
@@ -209,7 +210,8 @@ OPTIONAL_MARKERS = [
     "isteğe bağlı", "isteğe göre", "arzuya göre", "arzu edilirse", "arzu ederseniz", "opsiyonel",
     "varsa", "olmasa da olur", "olmasada olur", "şart değil", "süslemek için", "süsleme için",
     "süslemesi için", "süslemek için", "üzeri için", "üzerine", "servis için", "sunum için",
-    "dilerseniz", "tercihe bağlı",
+    "dilerseniz", "tercihe bağlı", "isteğinize göre", "tercihinize göre", "istenilirse",
+    "istenirse", "isterseniz",
 ]
 # "Üzeri için:" gibi başlıkların altındaki satırlar da isteğe bağlıdır
 OPTIONAL_SECTIONS = ["üzeri", "üzerine", "süsle", "servis", "sunum", "garnitür"]
