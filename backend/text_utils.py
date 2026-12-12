@@ -173,7 +173,7 @@ _NOISE = [
     "şekersiz", "su bardağından", "çay bardağından", "yemek kaşığından", "tatlı kaşığından",
     "çay kaşığından", "civarı", "çimdik", "bir çimdik",
     "kişi sayısına göre ayarlayın", "kişi sayısına göre", "damak tadınıza göre",
-    "damak zevkinize göre", "kendinize göre", "tercihe bağlı", "tercihe göre", "evde ne varsa",
+    "damak zevkinize göre", "kendinize göre", "keyfinize göre", "dilediğiniz kadar", "tercihe bağlı", "tercihe göre", "evde ne varsa",
     "oda sıcaklığı", "oda ısısı", "sıcağa yakın", "piştikten sonra",
     "rondodan geçirilmiş", "ikiye bölünmüş", "kendiniz rendeleyin", "yavaş yavaş",
     "parçalanmış", "ufalanmış", "kırılmış", "çırpılmış", "karıştırılmış", "temizlenmiş",
@@ -211,7 +211,8 @@ OPTIONAL_MARKERS = [
     "varsa", "olmasa da olur", "olmasada olur", "şart değil", "süslemek için", "süsleme için",
     "süslemesi için", "süslemek için", "üzeri için", "üzerine", "servis için", "sunum için",
     "dilerseniz", "tercihe bağlı", "isteğinize göre", "tercihinize göre", "istenilirse",
-    "istenirse", "isterseniz",
+    "istenirse", "isterseniz", "damak tadınıza göre", "damak zevkinize göre", "kendinize göre",
+    "tercihe göre", "keyfinize göre", "dilediğiniz",
 ]
 # "Üzeri için:" gibi başlıkların altındaki satırlar da isteğe bağlıdır
 OPTIONAL_SECTIONS = ["üzeri", "üzerine", "süsle", "servis", "sunum", "garnitür"]
