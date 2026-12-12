@@ -25,6 +25,7 @@ COURSES = {
     "dessert": "Tatlı",
     "breakfast": "Kahvaltılık",
     "drink": "İçecek",
+    "basics": "Ev yapımı temel (salça, sos...)",
 }
 
 # "Yanına ne yapsam" modu: seçilen tarifin türü -> yanına önerilecek türler (sırayla)
@@ -38,6 +39,7 @@ COURSE_PAIRS = {
     "breakfast": ["pastry", "drink"],
     "dessert": ["drink"],
     "drink": ["dessert", "pastry"],
+    "basics": [],   # salça, sos gibi hazırlıkların yanına yemek önerilmez
 }
 
 # Anahtar kelimeler. Türler bu sırayla denenir: ilk eşleşen kazanır.
@@ -45,19 +47,19 @@ COURSE_PAIRS = {
 # Kelimeler ek alabilir: "çorba" -> "çorbası", "börek" -> "börekleri".
 # Ünsüz yumuşaması olanların iki hali de yazılır: "börek"/"böreğ", "kebap"/"kebab".
 COURSE_KEYWORDS = [
-    ("drink", ["içecek", "smoothie", "limonata", "kokteyl", "milkshake", "ayran", "şurup",
+    ("drink", ["içecek", "içeceğ", "latte", "cold brew", "chai", "karpuz suyu", "smoothie", "limonata", "kokteyl", "milkshake", "ayran", "şurup",
                "frozen", "hoşaf", "kompost", "detoks", "soğuk çay", "sıcak çikolata", "salep",
-               "boza", "şerbet"]),
+               "boza", "şerbet", "affogato", "altın süt", "kahvesi", "çayı"]),
     ("dessert", ["tatlı", "kek", "kurabiye", "pasta", "sütlaç", "muhallebi", "puding",
                  "cheesecake", "baklava", "dondurma", "revani", "kazandibi", "tiramisu",
                  "brownie", "sufle", "helva", "lokma", "profiterol", "trileçe", "magnolia",
                  "tart", "turta", "browni", "cupcake", "muffin", "kadayıf", "künefe",
                  "şekerpare", "tulumba", "güllaç", "aşure", "keşkül", "çikolata", "irmik tatlı",
-                 "kup", "pişmaniye", "lokum", "reçel", "tavuk göğsü"]),
+                 "kup", "pişmaniye", "lokum", "reçel", "tavuk göğsü", "gofret", "pestil"]),
     ("soup", ["çorba"]),
-    ("salad", ["salata", "piyaz", "cacık", "tarator"]),
-    ("breakfast", ["kahvaltı", "menemen", "omlet", "pankek", "pancake", "krep", "yumurta",
-                   "kaygana", "granola", "sucuklu yumurta"]),
+    ("salad", ["salata", "kısır", "piyaz", "cacık", "tarator"]),
+    ("breakfast", ["kahvaltı", "kahvaltılık", "menemen", "omlet", "pankek", "pancake", "krep", "yumurta",
+                   "kaygana", "granola", "sucuklu yumurta", "bowl", "çemen"]),
     ("pastry", ["hamur iş", "börek", "böreğ", "poğaça", "pide", "pizza", "açma", "ekmek",
                 "ekmeğ", "gözleme", "lahmacun", "simit", "çörek", "çöreğ", "bazlama",
                 "pişi", "katmer", "milföy", "focaccia", "kiş", "sandviç", "tost", "dürüm",
@@ -66,7 +68,9 @@ COURSE_KEYWORDS = [
               "bulgur", "risotto", "lazanya"]),
     ("meze", ["meze", "zeytinyağlı", "aperatif", "ara sıcak", "humus", "haydari", "atom",
               "ezme", "dolma", "sarma", "turşu", "dip sos", "fava", "mücver", "cips",
-              "atıştırmalık", "kanape", "çiğ köfte", "mercimek köfte"]),
+              "atıştırmalık", "atıştırmalığ", "kanape", "çiğ köfte", "mercimek köfte", "kroket",
+              "chips", "kızartma", "dip", "tartar", "mütebbel", "közleme", "tuzlama", "ikramlık",
+              "kestane", "başlangıç", "çubuk", "çerez", "patlamış mısır"]),
     ("main", ["yemek", "yemeğ", "et", "tavuk", "piliç", "balık", "köfte", "kebap", "kebab",
               "kavurma", "sote", "güveç", "musakka", "mantı", "haşlama", "tencere",
               "karnıyarık", "beğendi", "kıyma", "kuşbaşı", "biftek", "bonfile", "pirzola", "hindi",
@@ -74,8 +78,22 @@ COURSE_KEYWORDS = [
               "kumpir", "taco", "köri", "türlü", "yahni", "tas kebab", "kapama", "rosto",
               "şiş", "dürüm", "nohut", "kuru fasulye", "barbunya", "mercimek", "patates",
               "ıspanak", "pırasa", "bamya", "fasulye", "kabak", "patlıcan", "enginar",
-              "lahana", "karnabahar", "brokoli", "mantar", "bezelye"]),
+              "lahana", "karnabahar", "brokoli", "mantar", "bezelye", "sıkma", "paça", "xeşil"]),
+    # En sona: "Soslu Tavuk" önce ana yemek olur, sadece "Domates Sosu" gibi başlıklar buraya düşer
+    ("basics", ["salça", "salçası", "sos", "sosu", "domates tozu", "biber tozu",
+                "sarımsak tozu", "soğan tozu", "mayonez", "ketçap", "hardal", "sirke",
+                "baharat karışımı", "ekşi maya", "yoğurt mayalama", "ev yapımı yoğurt",
+                "tereyağı yapımı", "kurutma", "kurutulmuş domates", "pesto", "konserve",
+                "saklama", "muhafaza", "dondurucu", "buzluk", "kurulur", "kurma", "ekşileme",
+                "pekmez", "marmelat", "yoğurt tarif", "yoğurt yapımı", "hamuru", "ağız sütü",
+                "dondurucuya", "buzluğa", "tereyağı"]),
 ]
+
+# Tat anlatan ifadeler türü belirlemez: "Acı Tatlı Soslu Tavuk" tatlı değil, ana yemek
+_FLAVOR_RE = re.compile(
+    r"(?<!\w)(?:acı[\s-]+tatlı|tatlı[\s-]+acı|tatlı[\s-]+ekşi|ekşi[\s-]+tatlı|ekşili[\s-]+tatlı"
+    r"|tatlımsı|tatlı(?=[\s-]+patates))(?!\w)"
+)
 
 # Bir kelimenin sonuna gelebilecek ekler (çoğul, iyelik, -li/-lı)
 _SUFFIX = r"(?:ı|i|u|ü|sı|si|su|sü|lar|ler|ları|leri|lı|li|lu|lü)?"
@@ -89,7 +107,7 @@ _PATTERNS = [
 def course_of(text: str | None) -> str | None:
     if not text:
         return None
-    text = tr_lower(text)
+    text = _FLAVOR_RE.sub(" ", tr_lower(text))
     for course, pattern in _PATTERNS:
         if pattern.search(text):
             return course
