@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../pantry_api.dart';
+import '../quantity_input.dart';
 
 String _trLower(String s) => s.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
 
@@ -89,6 +90,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
         purchasedAt: result['purchased_at'],
         opened: result['opened'] ?? false,
         frozen: result['frozen'] ?? false,
+        quantity: (result['quantity'] as num?)?.toDouble() ?? 1.0,
+        unit: result['unit'] ?? 'adet',
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -283,6 +286,38 @@ class _AddProductSheetState extends State<_AddProductSheet> {
   DateTime _purchasedAt = DateTime.now();
   bool _opened = false;
   bool _frozen = false;
+  late final TextEditingController _quantity;
+  late String _unit;
+  String? _quantityError;
+
+  @override
+  void initState() {
+    super.initState();
+    final (amount, unit) = defaultQuantity(widget.product);
+    _quantity = TextEditingController(text: formatAmount(amount));
+    _unit = unit;
+  }
+
+  @override
+  void dispose() {
+    _quantity.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final amount = parseAmount(_quantity.text);
+    if (amount == null) {
+      setState(() => _quantityError = 'Geçerli bir miktar gir (ör. 1 ya da 0,5)');
+      return;
+    }
+    Navigator.of(context).pop({
+      'purchased_at': _isFresh ? _purchasedAt : null,
+      'opened': _opened,
+      'frozen': _isFresh && _canFreeze && _frozen,
+      'quantity': amount,
+      'unit': _unit,
+    });
+  }
 
   bool get _isFresh => widget.product['storage'] == 'fresh';
   bool get _canFreeze => ['meat', 'seafood'].contains(widget.product['category']);
@@ -304,7 +339,8 @@ class _AddProductSheetState extends State<_AddProductSheet> {
     final days = widget.product['shelf_life_days'];
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        // Klavye açılınca pencere yukarı kaysın, miktar alanı görünsün
+        padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -318,6 +354,13 @@ class _AddProductSheetState extends State<_AddProductSheet> {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
+            QuantityInput(
+              controller: _quantity,
+              unit: _unit,
+              errorText: _quantityError,
+              onUnitChanged: (u) => setState(() => _unit = u),
+            ),
+            const SizedBox(height: 8),
             if (_isFresh)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -348,11 +391,7 @@ class _AddProductSheetState extends State<_AddProductSheet> {
             FilledButton.icon(
               icon: const Icon(Icons.kitchen),
               label: const Text('Dolabıma ekle'),
-              onPressed: () => Navigator.of(context).pop({
-                'purchased_at': _isFresh ? _purchasedAt : null,
-                'opened': _opened,
-                'frozen': _isFresh && _canFreeze && _frozen,
-              }),
+              onPressed: _submit,
             ),
           ],
         ),

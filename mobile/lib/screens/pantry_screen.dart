@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../pantry_api.dart';
+import '../quantity_input.dart';
 import 'catalog_screen.dart';
 
 /// "Dolabım": SKT'si en yakın olan en üstte.
@@ -78,6 +79,135 @@ class _PantryScreenState extends State<PantryScreen> {
     }
   }
 
+  /// "Kullandım": ne kadar kullanıldığını sorar ve düşer. Hepsi kullanıldıysa ürün dolaptan çıkar.
+  Future<void> _use(Map<String, dynamic> item) async {
+    final have = (item['quantity'] as num).toDouble();
+    final unitLabel = kUnits[item['unit']] ?? item['unit'];
+    final controller = TextEditingController(text: item['unit'] == 'adet' ? '1' : '');
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (context) {
+        String? error;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text('${item['name']} kullandım'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Dolabında ${item['quantity_text']} var.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Ne kadar kullandın?',
+                    suffixText: unitLabel,
+                    errorText: error,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
+              TextButton(
+                onPressed: () => Navigator.pop(context, have),
+                child: const Text('Hepsini'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final value = parseAmount(controller.text);
+                  if (value == null) {
+                    setDialogState(() => error = 'Geçerli bir miktar gir');
+                    return;
+                  }
+                  Navigator.pop(context, value);
+                },
+                child: const Text('Düş'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (amount == null || !mounted) return;
+
+    // Hepsi bitiyorsa önce sor: ürün dolaptan çıkacak
+    if (amount >= have) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Ürün bitti mi?'),
+          content: Text('${item['name']} bitti, dolabından çıkarılsın mı?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Çıkar')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    try {
+      final removed = await PantryApi.use(item['id'], amount);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(removed
+            ? '${item['name']} bitti, dolabından çıkarıldı'
+            : '${formatAmount(amount)} $unitLabel ${item['name']} düşüldü'),
+      ));
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
+  /// "Miktarı düzenle": elde kalan miktarı ve birimi elle düzeltir.
+  Future<void> _editQuantity(Map<String, dynamic> item) async {
+    final controller = TextEditingController(text: formatAmount(item['quantity'] as num));
+    String unit = item['unit'];
+    final result = await showDialog<(double, String)>(
+      context: context,
+      builder: (context) {
+        String? error;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(item['name']),
+            content: QuantityInput(
+              controller: controller,
+              unit: unit,
+              label: 'Elinde kalan',
+              errorText: error,
+              onUnitChanged: (u) => setDialogState(() => unit = u),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
+              FilledButton(
+                onPressed: () {
+                  final value = parseAmount(controller.text);
+                  if (value == null) {
+                    setDialogState(() => error = 'Geçerli bir miktar gir');
+                    return;
+                  }
+                  Navigator.pop(context, (value, unit));
+                },
+                child: const Text('Kaydet'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (result == null || !mounted) return;
+    try {
+      await PantryApi.setQuantity(item['id'], result.$1, result.$2);
+      await _load();
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
   Future<void> _goToCatalog() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CatalogScreen()));
     await _load();
@@ -135,9 +265,15 @@ class _PantryScreenState extends State<PantryScreen> {
               ),
             ),
             title: Text(item['name']),
-            subtitle: Text(
-              expiryText(item),
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            // "500 g · 2 gün kaldı": miktar düz, SKT durumu renkli
+            subtitle: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '${item['quantity_text']} · '),
+                TextSpan(
+                  text: expiryText(item),
+                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                ),
+              ]),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -146,10 +282,27 @@ class _PantryScreenState extends State<PantryScreen> {
                   OutlinedButton(onPressed: () => _open(item), child: const Text('Açıldı')),
                 if (frozen)
                   OutlinedButton(onPressed: () => _thaw(item), child: const Text('Çözdür')),
-                IconButton(
-                  tooltip: 'Sil',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(item),
+                PopupMenuButton<String>(
+                  tooltip: 'Diğer',
+                  onSelected: (action) {
+                    if (action == 'use') _use(item);
+                    if (action == 'edit') _editQuantity(item);
+                    if (action == 'delete') _delete(item);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'use',
+                      child: ListTile(leading: Icon(Icons.remove_circle_outline), title: Text('Kullandım')),
+                    ),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Miktarı düzenle')),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Sil')),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -33,15 +33,31 @@ class PantryApi {
   static Future<List<Map<String, dynamic>>> pantry() async => _list(await _send('GET', '/pantry'));
 
   static Future<Map<String, dynamic>> add(String productId,
-      {DateTime? purchasedAt, bool opened = false, bool frozen = false}) async {
+      {DateTime? purchasedAt,
+      bool opened = false,
+      bool frozen = false,
+      double quantity = 1,
+      String unit = 'adet'}) async {
     final data = await _send('POST', '/pantry', {
       'product_id': productId,
       if (purchasedAt != null) 'purchased_at': purchasedAt.toIso8601String().substring(0, 10),
       'opened': opened,
       'frozen': frozen,
+      'quantity': quantity,
+      'unit': unit,
     });
     return Map<String, dynamic>.from(data as Map);
   }
+
+  /// Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün dolaptan çıkar ve true döner.
+  static Future<bool> use(String itemId, double amount) async {
+    final data = await _send('POST', '/pantry/$itemId/use', {'amount': amount}) as Map;
+    return data['removed'] == true;
+  }
+
+  /// Elde kalan miktarı düzeltir.
+  static Future<void> setQuantity(String itemId, double quantity, String unit) =>
+      _send('PUT', '/pantry/$itemId/quantity', {'quantity': quantity, 'unit': unit});
 
   static Future<void> open(String itemId) => _send('POST', '/pantry/$itemId/open');
 
@@ -77,4 +93,30 @@ int expiryColorValue(Map<String, dynamic> item) {
   if (item['days_left'] == null) return 0xFF9E9E9E;
   if (item['frozen'] == true) return 0xFF1976D2;
   return 0xFF388E3C;
+}
+
+/// Miktar birimleri: backend'deki UNITS ile aynı (kod -> ekranda görünen ad).
+const Map<String, String> kUnits = {
+  'adet': 'adet',
+  'paket': 'paket',
+  'g': 'g',
+  'kg': 'kg',
+  'ml': 'ml',
+  'l': 'L',
+};
+
+/// Yeni eklenen ürünün varsayılan miktarı: et ve balık gramla, diğerleri adetle.
+(double, String) defaultQuantity(Map<String, dynamic> product) =>
+    ['meat', 'seafood'].contains(product['category']) ? (500.0, 'g') : (1.0, 'adet');
+
+/// "1,5" ya da "1.5" -> 1.5. Sayı değilse ya da 0'dan küçükse null.
+double? parseAmount(String text) {
+  final value = double.tryParse(text.trim().replaceAll(',', '.'));
+  return (value == null || value <= 0) ? null : value;
+}
+
+/// 1.5 -> "1,5", 500.0 -> "500"
+String formatAmount(num value) {
+  final text = value.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
+  return text.replaceAll('.', ',');
 }
