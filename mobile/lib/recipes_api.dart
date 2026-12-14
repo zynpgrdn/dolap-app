@@ -7,7 +7,7 @@ import 'config.dart';
 
 /// Tarif uç noktaları (#2). Backend hazır olana kadar [useMock] = true.
 class RecipesApi {
-  static const bool useMock = true;
+  static const bool useMock = false;
   static const _timeout = Duration(seconds: 10);
 
   static Future<dynamic> _get(String path) async {

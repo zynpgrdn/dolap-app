@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api_service.dart';
-import '../pantry_api.dart';
 import '../recipes_api.dart';
 import '../theme.dart';
 import 'recipes_screen.dart';
@@ -19,7 +18,6 @@ class RecipeDetailScreen extends StatefulWidget {
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Map<String, dynamic>? _recipe;
-  Set<String> _owned = {}; // dolaptaki product_id'ler
   String? _error;
 
   @override
@@ -35,17 +33,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       if (mounted) setState(() => _recipe = recipe);
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));
-      return;
     }
-    // Dolap alınamazsa tarif yine gösterilir, sadece işaretler eksik kalır.
-    try {
-      final pantry = await PantryApi.pantry();
-      if (mounted) setState(() => _owned = pantry.map((i) => i['product_id'] as String).toSet());
-    } catch (_) {}
   }
 
-  bool _has(Map<String, dynamic> product) =>
-      product['always_available'] == true || _owned.contains(product['id']);
+  /// Backend dolapta olup olmadığını kendisi hesaplıyor (genel adlar, SKT, tuz/su dahil).
+  bool _has(Map<String, dynamic> product) => product['in_pantry'] == true;
+
+  bool _isOptional(Map<String, dynamic> product) => product['optional'] == true;
 
   Future<void> _openSource(String url) async {
     final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
@@ -77,7 +71,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final products = (r['products'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final ingredients = List<String>.from(r['ingredients'] ?? []);
     final steps = List<String>.from(r['instructions'] ?? []);
-    final missing = products.where((p) => !_has(p)).length;
+    // İsteğe bağlı malzemeler eksik sayılmaz
+    final missing = products.where((p) => !_isOptional(p) && !_has(p)).length;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -107,7 +102,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                         color: _has(p) ? AppColors.primary : Colors.grey,
                         size: 18,
                       ),
-                      label: Text(p['name']),
+                      label: Text(_isOptional(p) ? '${p['name']} (isteğe bağlı)' : p['name']),
                     ),
                 ],
               ),
