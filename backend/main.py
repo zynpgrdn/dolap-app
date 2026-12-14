@@ -485,14 +485,17 @@ recipes = db["recipes"]
 RECIPES_PAGE_SIZE = 20
 
 
+# Aramada aynı sayılan harfler: "yogurt" da "yoğurt"u bulur
+_TR_GROUPS = ["iıİI", "cçCÇ", "gğGĞ", "oöOÖ", "sşSŞ", "uüUÜ"]
+
+
 def _search_regex(q: str) -> str:
-    """Türkçe i/ı/İ/I farkını yok sayan, büyük-küçük harf duyarsız arama deseni."""
+    """Türkçe harf farkını (ı/i, ğ/g, ş/s, ç/c, ö/o, ü/u) yok sayan arama deseni.
+    Büyük-küçük harf duyarsızlığı sorguda $options: "i" ile verilir."""
     out = []
     for ch in q.strip():
-        if ch in "iıİI":
-            out.append("[iıİI]")
-        else:
-            out.append(re.escape(ch))
+        group = next((g for g in _TR_GROUPS if ch in g), None)
+        out.append(f"[{group}]" if group else re.escape(ch))
     return "".join(out)
 
 
@@ -597,6 +600,21 @@ def _owned(user: dict, parents: dict) -> dict[str, int]:
     return owned
 
 
+def _soonest_names(user: dict, parents: dict) -> dict[str, str]:
+    """id -> o id'yi karşılayan, SKT'si en yakın dolap ürününün adı.
+    Tarif "cheese" istiyorsa ve dolapta kaşar varsa: "cheese" -> "Kaşar peyniri".
+    Öneri ekranında "SKT'si yaklaşan Süt'ü kullanır" yazmak için (#12)."""
+    best: dict[str, tuple[int, str]] = {}
+    for item in user_pantry(user):
+        if item["expired"]:
+            continue
+        days = item["days_left"] if item["days_left"] is not None else NO_EXPIRY
+        for pid in _with_ancestors(item["product_id"], parents):
+            if pid not in best or days < best[pid][0]:
+                best[pid] = (days, item["name"])
+    return {pid: name for pid, (_, name) in best.items()}
+
+
 @app.get("/recommendations")
 def recommendations(
     mode: str = "expiring",
@@ -613,6 +631,7 @@ def recommendations(
 
     parents = _parents()
     owned = _owned(user, parents)
+    names = _soonest_names(user, parents)
     always = {p["_id"] for p in products.find({"always_available": True}, {"_id": 1})}
     allowed = list(owned.keys() | always)
 
@@ -638,6 +657,8 @@ def recommendations(
         if not base:
             raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
         pair_order = COURSE_PAIRS.get(base.get("course"), [])
+        if base.get("course") == "basics":
+            raise HTTPException(status_code=400, detail="Bu bir hazırlık tarifi (salça, sos gibi), yanına yemek önerilmiyor.")
         if not pair_order:
             raise HTTPException(status_code=400, detail="Bu tarifin türü belli olmadığı için yanına öneri yapılamıyor.")
         query["course"] = {"$in": pair_order}
@@ -645,10 +666,12 @@ def recommendations(
 
     found = []
     for r in recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1, "product_ids": 1}):
-        days = [owned[p] for p in r.get("product_ids", []) if p in owned]
-        if not days:  # sadece tuz/su ile yapılan "tarifleri" atla
+        used = [p for p in r.get("product_ids", []) if p in owned]
+        if not used:  # sadece tuz/su ile yapılan "tarifleri" atla
             continue
-        found.append((r, min(days)))
+        soonest_pid = min(used, key=lambda p: owned[p])
+        r["_soonest_name"] = names.get(soonest_pid)
+        found.append((r, owned[soonest_pid]))
 
     def sort_key(x):
         r, soonest = x
@@ -665,6 +688,8 @@ def recommendations(
                 "course": r.get("course"),
                 # tarifte kullanılan, SKT'si en yakın ürünün kalan günü (None: hepsi açılmamış)
                 "soonest_days": None if soonest >= NO_EXPIRY else soonest,
+                # o ürünün adı, ör. "Süt" (#12: "SKT'si yaklaşan Süt'ü kullanır")
+                "soonest_product": r["_soonest_name"],
             }
             for r, soonest in found[:RECOMMEND_LIMIT]
         ],

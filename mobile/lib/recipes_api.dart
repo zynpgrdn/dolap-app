@@ -5,9 +5,10 @@ import 'package:http/http.dart' as http;
 import 'api_service.dart';
 import 'config.dart';
 
-/// Tarif uç noktaları (#2). Backend hazır olana kadar [useMock] = true.
+/// Tarif uç noktaları (#2) ve öneriler (#11, #12).
+/// Backend'deki /recipes hazır olduğu için gerçek veri kullanılıyor; sahte veriye dönmek için true yap.
 class RecipesApi {
-  static const bool useMock = true;
+  static const bool useMock = false;
   static const _timeout = Duration(seconds: 10);
 
   static Future<dynamic> _get(String path) async {
@@ -38,6 +39,19 @@ class RecipesApi {
   static Future<Map<String, dynamic>> detail(String id) async {
     if (useMock) return _mockDetail(id);
     return Map<String, dynamic>.from(await _get('/recipes/$id') as Map);
+  }
+
+  /// Dolaptakilerle yapılabilecek tarifler (#11).
+  /// mode: 'expiring' (SKT'si yaklaşanlar önce), 'ingredient' (+ productId), 'side' (+ recipeId).
+  /// {mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product}]}
+  static Future<Map<String, dynamic>> recommendations(String mode,
+      {String? productId, String? recipeId}) async {
+    final query = Uri(queryParameters: {
+      'mode': mode,
+      if (productId != null) 'product_id': productId,
+      if (recipeId != null) 'recipe_id': recipeId,
+    }).query;
+    return Map<String, dynamic>.from(await _get('/recommendations?$query') as Map);
   }
 
   // ---------------- Sahte veri (#2 bitince silinecek) ----------------
