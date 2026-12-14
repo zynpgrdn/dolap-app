@@ -142,6 +142,8 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
   "opened_at": "2026-11-25T00:00:00Z",
   "frozen": false,
   "expires_at": "2026-11-28T00:00:00Z",
+  "quantity": 1.5,           // elde kalan miktar
+  "unit": "l",               // adet | paket | g | kg | ml | l
   "added_at": "2026-11-24T18:42:00Z"
 }
 ```
@@ -151,6 +153,11 @@ SKT (`expires_at`) kuralları:
 - **Paketli ürün:** açılmadan `null` (SKT başlamaz). "Açıldı" → açılış günü + `shelf_life_days`.
 - **Dondurucu** (sadece `meat` ve `seafood`): alış tarihi + 90 gün. "Çözdür" → o gün + `shelf_life_days`.
 - **Uyarı:** 2 gün veya daha az kaldıysa "yaklaşıyor", geçtiyse "geçmiş". Günler Türkiye saatine göre hesaplanır.
+
+Miktar kuralları (#4 kararı):
+- Ürün eklenirken miktar ve birim girilir. Varsayılan: et ve balıkta 500 g, diğerlerinde 1 adet.
+- Tarif malzemelerindeki miktarlar güvenilir ayrıştırılamadığı için otomatik düşülmez. Kullanıcı "Kullandım" ile ne kadar kullandığını girer. Miktar 0'a inerse ürün dolaptan çıkar.
+- "Miktarı düzenle" elde kalanı ve birimi düzeltir. Miktar alanı olmadan eklenmiş eski kayıtlar "1 adet" sayılır.
 
 ## Uç noktalar
 
@@ -176,13 +183,15 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 |---|---|---|---|---|
 | GET | `/catalog` | | – | `{categories: [{id, name, emoji}], products: [{id, name, category, group, storage, shelf_life_days, featured}]}` |
 | GET | `/pantry` | 🔒 | – | `[item]`, SKT'si en yakın en üstte |
-| POST | `/pantry` | 🔒 | `product_id`, `purchased_at?` (YYYY-MM-DD), `opened?`, `frozen?` | `item` (201) |
+| POST | `/pantry` | 🔒 | `product_id`, `purchased_at?` (YYYY-MM-DD), `opened?`, `frozen?`, `quantity?` (varsayılan 1), `unit?` (varsayılan `adet`) | `item` (201) |
 | POST | `/pantry/{id}/open` | 🔒 | – | `item` |
 | POST | `/pantry/{id}/thaw` | 🔒 | – | `item` |
+| POST | `/pantry/{id}/use` | 🔒 | `amount` (ürünün kendi biriminde) | `{removed, item}`. Hepsi kullanıldıysa `removed: true` ve ürün silinir |
+| PUT | `/pantry/{id}/quantity` | 🔒 | `quantity`, `unit` | `item` |
 | DELETE | `/pantry/{id}` | 🔒 | – | boş (204) |
 | GET | `/alerts` | 🔒 | – | `{expired: [item], expiring_soon: [item]}` |
 
-`item` = `{id, product_id, name, category, storage, purchased_at, opened, opened_at, frozen, expires_at, days_left, expired, expiring_soon}`. `days_left` açılmamış paketli üründe `null`.
+`item` = `{id, product_id, name, category, storage, purchased_at, opened, opened_at, frozen, expires_at, days_left, expired, expiring_soon, quantity, unit, quantity_text}`. `quantity_text` ekranda gösterilecek hazır metindir: `"1,5 L"`, `"6 adet"`. `days_left` açılmamış paketli üründe `null`.
 
 ### Tarifler (#2)
 
