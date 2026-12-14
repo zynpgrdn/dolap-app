@@ -88,11 +88,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
     });
   }
 
-  void _openDetail(Map<String, dynamic> recipe) {
-    // 3. adımda detay ekranına bağlanacak.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${recipe['title']} (detay ekranı yakında)')),
-    );
+    void _openDetail(Map<String, dynamic> recipe) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RecipeDetailScreen(recipeId: recipe['id'], title: recipe['title']),
+    ));
   }
 
   @override
