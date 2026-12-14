@@ -49,10 +49,17 @@ class PantryApi {
     return Map<String, dynamic>.from(data as Map);
   }
 
-  /// Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün dolaptan çıkar ve true döner.
+  /// Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün "Bitenler"e geçer ve true döner.
   static Future<bool> use(String itemId, double amount) async {
     final data = await _send('POST', '/pantry/$itemId/use', {'amount': amount}) as Map;
-    return data['removed'] == true;
+    return data['finished'] == true;
+  }
+
+  /// "Yaptım" (#17): tarifteki miktarlar x [portion] dolaptan düşülür.
+  /// {portion, deducted: [{name, used_text, left_text}], finished: [ad], skipped: [{name, reason}]}
+  static Future<Map<String, dynamic>> cooked(String recipeId, double portion) async {
+    final data = await _send('POST', '/recipes/$recipeId/cooked', {'portion': portion});
+    return Map<String, dynamic>.from(data as Map);
   }
 
   /// Elde kalan miktarı düzeltir.

@@ -15,9 +15,10 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field
 from pymongo import MongoClient
+from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
 from chatbot import answer_chat
-from text_utils import slugify
+from text_utils import slugify, tr_lower
 
 load_dotenv()
 MONGO_URI = os.getenv("MONGO_URI")
@@ -351,16 +352,30 @@ def pantry_item_to_json(item: dict, product: dict | None) -> dict:
         "quantity": item.get("quantity", 1),
         "unit": item.get("unit", "adet"),
         "quantity_text": quantity_text(item.get("quantity", 1), item.get("unit", "adet")),
+        # Biten ürünler silinmez, Dolabım'ın altında "Bitenler"de görünür (#17)
+        "finished": item.get("finished", False),
+        "finished_at": item["finished_at"].date().isoformat() if item.get("finished_at") else None,
     }
 
 
-def user_pantry(user: dict) -> list[dict]:
-    items = list(pantry.find({"user_id": user["_id"]}))
+def user_pantry(user: dict, include_finished: bool = False) -> list[dict]:
+    """Kullanıcının dolabı. Bitenler (finished) varsayılan olarak dahil değil: öneriler,
+    SKT uyarıları ve "Yaptım" sadece elde olanlara bakar."""
+    query = {"user_id": user["_id"]}
+    if not include_finished:
+        query["finished"] = {"$ne": True}
+    items = list(pantry.find(query))
     prods = {p["_id"]: p for p in products.find({"_id": {"$in": [i["product_id"] for i in items]}})}
     result = [pantry_item_to_json(i, prods.get(i["product_id"])) for i in items]
     # SKT'si en yakın olan en üstte, SKT'si başlamamış (açılmamış paketli) olanlar en altta
-    result.sort(key=lambda x: (x["days_left"] is None, x["days_left"] or 0, x["name"]))
+    # Bitenler en altta
+    result.sort(key=lambda x: (x["finished"], x["days_left"] is None, x["days_left"] or 0, x["name"]))
     return result
+
+
+def mark_finished(item: dict) -> None:
+    pantry.update_one({"_id": item["_id"]}, {"$set": {
+        "quantity": 0, "finished": True, "finished_at": datetime.now(timezone.utc)}})
 
 
 def find_own_item(item_id: str, user: dict) -> dict:
@@ -375,7 +390,8 @@ def find_own_item(item_id: str, user: dict) -> dict:
 
 @app.get("/pantry")
 def get_pantry(user: dict = Depends(current_user)):
-    return user_pantry(user)
+    """Elde olanlar ve en altta bitenler ("finished": true)."""
+    return user_pantry(user, include_finished=True)
 
 
 @app.post("/pantry", status_code=201)
@@ -414,6 +430,8 @@ def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
         item["opened_at"] = to_dt(today())
         item["expires_at"] = to_dt(today() + timedelta(days=days))
 
+    # Aynı ürün "Bitenler"de duruyorsa yeniden alınmış demektir: eski kaydı kaldır
+    pantry.delete_many({"user_id": user["_id"], "product_id": product["_id"], "finished": True})
     result = pantry.insert_one(item)
     item["_id"] = result.inserted_id
     return pantry_item_to_json(item, product)
@@ -453,16 +471,17 @@ def thaw_item(item_id: str, user: dict = Depends(current_user)):
 
 @app.post("/pantry/{item_id}/use")
 def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_user)):
-    """Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün dolaptan çıkar ("removed": true)."""
+    """Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün "Bitenler"e geçer ("finished": true)."""
     item = find_own_item(item_id, user)
     remaining = round(item.get("quantity", 1) - body.amount, 3)
     if remaining <= 0:
-        pantry.delete_one({"_id": item["_id"]})
-        return {"removed": True, "item": None}
-    pantry.update_one({"_id": item["_id"]}, {"$set": {"quantity": remaining}})
-    item["quantity"] = remaining
+        mark_finished(item)
+        item.update(quantity=0, finished=True, finished_at=datetime.now(timezone.utc))
+    else:
+        pantry.update_one({"_id": item["_id"]}, {"$set": {"quantity": remaining}})
+        item["quantity"] = remaining
     product = products.find_one({"_id": item["product_id"]})
-    return {"removed": False, "item": pantry_item_to_json(item, product)}
+    return {"finished": remaining <= 0, "item": pantry_item_to_json(item, product)}
 
 
 @app.put("/pantry/{item_id}/quantity")
@@ -629,6 +648,62 @@ def _soonest_names(user: dict, parents: dict) -> dict[str, str]:
             if pid not in best or days < best[pid][0]:
                 best[pid] = (days, item["name"])
     return {pid: name for pid, (_, name) in best.items()}
+
+
+class CookedRequest(BaseModel):
+    portion: float = Field(default=1, gt=0, le=10)   # 0,5 = yarım tarif, 2 = iki katı
+
+
+@app.post("/recipes/{recipe_id}/cooked")
+def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_user)):
+    """"Yaptım" (#17): tarifteki miktarlar x porsiyon dolaptan düşülür.
+
+    Her ürün için SKT'si en yakın dolap kaydından düşülür. Biten ürün silinmez,
+    "Bitenler"e geçer. Miktarı yazmayan ya da birimi çevrilemeyen ürünler "skipped"te listelenir.
+    """
+    r = recipes.find_one({"_id": recipe_id}, {"product_ids": 1, "raw_ingredients": 1})
+    if not r:
+        raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
+    known = sorted((tr_lower(p["name"]) for p in products.find({"selectable": True}, {"name": 1})),
+                   key=len, reverse=True)
+    amounts = recipe_amounts(r, known)
+    parents = _parents()
+    items = user_pantry(user)           # SKT'si en yakın önce, bitenler hariç
+
+    deducted, finished, skipped = [], [], []
+    used_items: set[str] = set()
+    for pid in r.get("product_ids", []):
+        item = next((i for i in items if i["id"] not in used_items
+                     and pid in _with_ancestors(i["product_id"], parents)), None)
+        if item is None:                # dolapta yok (ya da tuz/su gibi hep var sayılan)
+            continue
+        used_items.add(item["id"])
+        if pid not in amounts:
+            skipped.append({"name": item["name"], "reason": "tarifte miktarı yazmıyor"})
+            continue
+        total = 0.0
+        for kind, value in amounts[pid]:
+            amount = convert(kind, value * body.portion, item["product_id"], item["category"], item["unit"])
+            if amount is None:
+                total = None
+                break
+            total += amount
+        if total is None:
+            skipped.append({"name": item["name"], "reason": "ölçü dolaptaki birime çevrilemedi"})
+            continue
+        remaining = round(item["quantity"] - total, 3)
+        doc = {"_id": ObjectId(item["id"])}
+        if remaining <= 0:
+            mark_finished(doc)
+            finished.append(item["name"])
+        else:
+            pantry.update_one(doc, {"$set": {"quantity": remaining}})
+            deducted.append({
+                "name": item["name"],
+                "used_text": quantity_text(round(total, 2), item["unit"]),
+                "left_text": quantity_text(remaining, item["unit"]),
+            })
+    return {"portion": body.portion, "deducted": deducted, "finished": finished, "skipped": skipped}
 
 
 @app.get("/recommendations")
