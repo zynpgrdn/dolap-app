@@ -44,6 +44,7 @@ products = db["products"]
 
 app = FastAPI(title="DolApp API")
 bearer = HTTPBearer()
+optional_bearer = HTTPBearer(auto_error=False)  # token varsa okunur, yoksa hata vermez
 
 
 # ---------- İstek modelleri ----------
@@ -98,6 +99,17 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)) ->
     if not user:
         raise HTTPException(status_code=401, detail="Kullanıcı bulunamadı.")
     return user
+
+
+
+def optional_user(credentials: HTTPAuthorizationCredentials | None = Depends(optional_bearer)) -> dict | None:
+    """Giriş yapılmışsa kullanıcıyı, yapılmamışsa ya da token geçersizse None döndürür."""
+    if credentials is None:
+        return None
+    try:
+        return current_user(credentials)
+    except HTTPException:
+        return None
 
 
 def hash_code(code: str) -> str:
@@ -526,10 +538,12 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
 
 
 @app.get("/recipes/{recipe_id}")
-def get_recipe(recipe_id: str):
+def get_recipe(recipe_id: str, user: dict | None = Depends(optional_user)):
     r = recipes.find_one({"_id": recipe_id})
     if not r:
         raise HTTPException(status_code=404, detail="Tarif bulunamadı.")
+    # Giriş yapılmışsa dolaptakiler (üst grupları dahil, #11'deki kurallarla)
+    owned = _owned(user, _parents()) if user else {}
     ids = r.get("product_ids")
     if ids is None:  # build_products.py henüz bu alanı yazmadıysa
         ids = [slugify(n) for n in r.get("ingredient_names", [])]
@@ -547,6 +561,8 @@ def get_recipe(recipe_id: str):
                 "always_available": p.get("always_available", False),
                 # true: genel ad ("tavuk"); bu kategorideki herhangi bir ürün karşılar
                 "is_group": not p.get("selectable", True),
+                                # true: dolapta var (genel adlarda o gruptan herhangi bir ürün yeter)
+                "in_pantry": p.get("always_available", False) or pid in owned,
             })
     return {
         **recipe_summary(r),
