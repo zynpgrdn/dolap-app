@@ -40,8 +40,8 @@ class ChatService {
         .map((r) => ChatRecipe(
               id: r['id'] as String,
               title: r['title'] as String,
-              // "Ana yemek", "Çorba"... yoksa sitedeki kategori
-              subtitle: (r['course_name'] ?? r['category']) as String?,
+              // "Ana yemek · ✓ Malzemeler tamam" / "Çorba · Eksik: soğan" (#18)
+              subtitle: (r['note'] ?? r['course_name'] ?? r['category']) as String?,
               imageUrl: r['image'] as String?,
             ))
         .toList();
