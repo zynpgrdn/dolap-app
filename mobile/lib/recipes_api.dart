@@ -43,13 +43,16 @@ class RecipesApi {
 
   /// Dolaptakilerle yapılabilecek tarifler (#11).
   /// mode: 'expiring' (SKT'si yaklaşanlar önce), 'ingredient' (+ productId), 'side' (+ recipeId).
-  /// {mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product}]}
+  /// missingMax: en fazla bu kadar malzemesi eksik tarifler de gelsin (0-3, #23).
+  /// {mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product,
+  ///   missing: [{id, name}]}]}. Önce eksiksizler, sonra eksikliler gelir.
   static Future<Map<String, dynamic>> recommendations(String mode,
-      {String? productId, String? recipeId}) async {
+      {String? productId, String? recipeId, int missingMax = 3}) async {
     final query = Uri(queryParameters: {
       'mode': mode,
       if (productId != null) 'product_id': productId,
       if (recipeId != null) 'recipe_id': recipeId,
+      'missing_max': '$missingMax',
     }).query;
     return Map<String, dynamic>.from(await _get('/recommendations?$query') as Map);
   }

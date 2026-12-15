@@ -711,25 +711,35 @@ def recommendations(
     mode: str = "expiring",
     product_id: str | None = None,
     recipe_id: str | None = None,
+    missing_max: int = 0,
     user: dict = Depends(current_user),
 ):
     """Dolaptakilerle yapılabilecek tarifler.
     mode=expiring: SKT'si yaklaşanları kullananlar önce
     mode=ingredient&product_id=...: seçilen malzemeyi kullananlar
-    mode=side&recipe_id=...: seçilen tarifin yanına uygun türdekiler (COURSE_PAIRS)"""
+    mode=side&recipe_id=...: seçilen tarifin yanına uygun türdekiler (COURSE_PAIRS)
+    missing_max=0..3: en fazla bu kadar zorunlu malzemesi eksik olan tarifler de gelsin (#23)"""
     if mode not in ("expiring", "ingredient", "side"):
         raise HTTPException(status_code=400, detail="mode: expiring, ingredient ya da side olmalı.")
+    if not 0 <= missing_max <= 3:
+        raise HTTPException(status_code=400, detail="missing_max 0 ile 3 arasında olmalı.")
 
     parents = _parents()
     owned = _owned(user, parents)
     names = _soonest_names(user, parents)
     always = {p["_id"] for p in products.find({"always_available": True}, {"_id": 1})}
     allowed = list(owned.keys() | always)
+    allowed_set = set(allowed)
 
     query = {
         "fully_matched": True,
-        # zorunlu ürünlerin hiçbiri "elindekiler" dışında olmasın
-        "product_ids": {"$not": {"$elemMatch": {"$nin": allowed}}},
+        # "elindekiler" dışında kalan zorunlu ürün sayısı en fazla missing_max olsun
+        "$expr": {
+            "$lte": [
+                {"$size": {"$setDifference": [{"$ifNull": ["$product_ids", []]}, allowed]}},
+                missing_max,
+            ]
+        },
         "allergens": {"$nin": user.get("allergens") or []},
         "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
     }
@@ -739,7 +749,7 @@ def recommendations(
         if not product_id:
             raise HTTPException(status_code=400, detail="Bir malzeme seçin (product_id).")
         # "tavuk göğsü" seçildiyse genel "tavuk" isteyen tarifler de gelsin
-        query["product_ids"]["$in"] = _with_ancestors(product_id, parents)
+        query["product_ids"] = {"$in": _with_ancestors(product_id, parents)}
 
     elif mode == "side":
         if not recipe_id:
@@ -757,19 +767,28 @@ def recommendations(
 
     found = []
     for r in recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1, "product_ids": 1}):
-        used = [p for p in r.get("product_ids", []) if p in owned]
-        if not used:  # sadece tuz/su ile yapılan "tarifleri" atla
+        ids = r.get("product_ids", [])
+        used = [p for p in ids if p in owned]
+        if not used:  # dolaptan hiçbir şey kullanmayan tarifleri atla
             continue
         soonest_pid = min(used, key=lambda p: owned[p])
         r["_soonest_name"] = names.get(soonest_pid)
-        found.append((r, owned[soonest_pid]))
+        missing = list(dict.fromkeys(p for p in ids if p not in allowed_set))
+        found.append((r, owned[soonest_pid], missing))
 
     def sort_key(x):
-        r, soonest = x
+        r, soonest, missing = x
         pair_rank = pair_order.index(r["course"]) if pair_order else 0
-        return (pair_rank, soonest, r["title"])
+        return (len(missing), pair_rank, soonest, r["title"])
 
     found.sort(key=sort_key)
+    # İki bölüm (tam / eksikli) ayrı ayrı sınırlanır, biri ötekini ekrandan itmesin
+    complete = [x for x in found if not x[2]][:RECOMMEND_LIMIT]
+    partial = [x for x in found if x[2]][:RECOMMEND_LIMIT]
+    missing_names = {
+        p["_id"]: p["name"]
+        for p in products.find({"_id": {"$in": [m for _, _, ms in partial for m in ms]}}, {"name": 1})
+    }
     return {
         "mode": mode,
         "total": len(found),
@@ -781,8 +800,10 @@ def recommendations(
                 "soonest_days": None if soonest >= NO_EXPIRY else soonest,
                 # o ürünün adı, ör. "Süt" (#12: "SKT'si yaklaşan Süt'ü kullanır")
                 "soonest_product": r["_soonest_name"],
+                # eksik zorunlu malzemeler (#23); boşsa tüm malzemeler dolapta
+                "missing": [{"id": m, "name": missing_names.get(m, m)} for m in missing],
             }
-            for r, soonest in found[:RECOMMEND_LIMIT]
+            for r, soonest, missing in complete + partial
         ],
     }
 
