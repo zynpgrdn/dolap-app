@@ -65,7 +65,7 @@ class _ExpiringTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return _RecommendationList(
       load: () => RecipesApi.recommendations('expiring'),
-      emptyText: 'Dolabındaki ürünlerle tamamen yapılabilecek tarif bulunamadı.\n'
+      emptyText: 'Dolabındaki ürünlerle yapılabilecek ya da en fazla 3 malzemesi eksik tarif bulunamadı.\n'
           'Dolabına birkaç ürün daha eklemeyi dene.',
     );
   }
@@ -345,16 +345,60 @@ class _RecommendationListState extends State<_RecommendationList>
         ]),
       );
     }
+    // #23: iki bölüm. Backend önce eksiksizleri, sonra eksiklileri gönderiyor.
+    final complete = items.where((r) => _missingOf(r).isEmpty).toList();
+    final partial = items.where((r) => _missingOf(r).isNotEmpty).toList();
     return RefreshIndicator(
       onRefresh: _fetch,
-      child: ListView.separated(
+      child: ListView(
         padding: const EdgeInsets.all(16),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, i) => _RecommendationCard(recipe: items[i]),
+        children: [
+          _SectionHeader(icon: Icons.check_circle, text: 'Tüm malzemeler dolapta (${complete.length})'),
+          if (complete.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 16),
+              child: Text(
+                'Dolabındakilerle tamamen yapılabilecek tarif yok. Aşağıdakilerde birkaç malzeme eksik.',
+                style: TextStyle(color: Colors.grey),
+              ),
+            ),
+          for (final r in complete) ...[
+            _RecommendationCard(recipe: r),
+            const SizedBox(height: 10),
+          ],
+          if (partial.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _SectionHeader(
+                icon: Icons.shopping_basket_outlined, text: 'En fazla 3 eksik (${partial.length})'),
+            for (final r in partial) ...[
+              _RecommendationCard(recipe: r),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ],
       ),
     );
   }
+}
+
+/// Tarifin eksik malzemeleri (#23): [{id, name}], hepsi dolaptaysa boş.
+List<Map<String, dynamic>> _missingOf(Map<String, dynamic> recipe) =>
+    (recipe['missing'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+class _SectionHeader extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _SectionHeader({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ]),
+      );
 }
 
 class _RecommendationCard extends StatelessWidget {
@@ -383,6 +427,7 @@ class _RecommendationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hint = _expiryHint();
     final course = kCourseNames[recipe['course']];
+    final missing = _missingOf(recipe);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -420,6 +465,21 @@ class _RecommendationCard extends StatelessWidget {
                             hint,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: _expiryColor(), fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ]),
+                    ],
+                    if (missing.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        const Icon(Icons.shopping_basket_outlined, size: 16, color: Colors.redAccent),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Eksik: ${missing.map((m) => m['name']).join(', ')}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.redAccent),
                           ),
                         ),
                       ]),
