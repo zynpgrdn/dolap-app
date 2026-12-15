@@ -4,7 +4,19 @@ import '../api_service.dart';
 import '../pantry_api.dart';
 import '../quantity_input.dart';
 
-String _trLower(String s) => s.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+/// Aramada Türkçe harf farkını yok say: "yag" da "yağ" da "Sıvı yağ"ı bulur.
+/// (Emülatör klavyesinde ğ, ş, ı yazılamayabiliyor; kullanıcı da çoğu zaman "yag" yazar.)
+String _trLower(String s) {
+  const from = 'çğıöşü';
+  const to = 'cgiosu';
+  final lower = s.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+  final buf = StringBuffer();
+  for (final ch in lower.split('')) {
+    final i = from.indexOf(ch);
+    buf.write(i == -1 ? ch : to[i]);
+  }
+  return buf.toString();
+}
 
 String _formatDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';

@@ -6,6 +6,7 @@ import '../api_service.dart';
 import '../recipes_api.dart';
 
 import 'recipe_detail_screen.dart';
+import 'recommendations_screen.dart';
 
 /// "Tarifler" sekmesi: arama + aşağı kaydırdıkça yüklenen liste (#6).
 class RecipesScreen extends StatefulWidget {
@@ -88,16 +89,26 @@ class _RecipesScreenState extends State<RecipesScreen> {
     });
   }
 
-    void _openDetail(Map<String, dynamic> recipe) {
+  void _openDetail(Map<String, dynamic> recipe) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => RecipeDetailScreen(recipeId: recipe['id'], title: recipe['title']),
+      builder: (_) => RecipeDetailScreen(recipeId: recipe['id'], title: recipe['title'] ?? ''),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Tarifler')),
+      appBar: AppBar(
+        title: const Text('Tarifler'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.lightbulb_outline),
+            label: const Text('Ne pişirsem?'),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const RecommendationsScreen())),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

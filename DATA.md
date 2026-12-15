@@ -199,5 +199,8 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 |---|---|---|---|---|
 | GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
 | GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional}], instructions}` |
+| GET | `/recommendations` | 🔒 | `mode` (`expiring` · `ingredient` + `product_id` · `side` + `recipe_id`) | `{mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product}]}` (en çok 30) |
 
 Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır. `is_group: true` olanlar bir kategoridir (ör. `chicken`); dolapta `category` ya da `parent`'ı bu id olan herhangi bir ürün varsa karşılanmış sayılır.
+
+Öneriler (#11, #12): sadece zorunlu malzemelerinin hepsi dolapta olan tarifler gelir; kullanıcının alerjenleri ve diyeti süzülür. `soonest_product` tarifte kullanılan, SKT'si en yakın dolap ürününün adıdır (ör. `"Süt"`), `soonest_days` ona kalan gündür (`null`: açılmamış paketli). `side` modunda türü belli olmayan ya da `basics` (salça, sos) olan tarif seçilirse 400 ve açıklayıcı bir mesaj döner.

@@ -4,6 +4,7 @@ import '../api_service.dart';
 import '../pantry_api.dart';
 import 'catalog_screen.dart';
 import 'pantry_screen.dart';
+import 'recommendations_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -87,10 +88,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.restaurant_menu),
-                title: const Text('Tarif önerileri'),
-                subtitle: const Text('Yakında'),
-                enabled: false,
+                leading: const Icon(Icons.lightbulb_outline),
+                title: const Text('Ne pişirsem?'),
+                subtitle: const Text('Dolabındakilerle yapabileceğin tarifler'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _open(const RecommendationsScreen()),
               ),
             ),
           ],
