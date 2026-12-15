@@ -7,7 +7,11 @@ Akış:
   3. Tarifler veritabanından bulunur; alerjen ve diyet filtresi kodda uygulanır.
   4. Cevap metni de kodda yazılır, böylece model yanlış bir şey "söyleyemez".
 
-#18'de 3. adım öneri motoruna (dolaptaki ürünler, SKT) bağlanacak.
+#18: 3. adımda öneri motorunun verisi kullanılır (main.py → _owned):
+  - "Elimde X ve Y var": dolaptakiler + X, Y ile EKSİKSİZ yapılabilen tarifler,
+    SKT'si yaklaşan ürünü kullananlar önce. Yoksa X ve Y'yi içeren, eksiği olanlar.
+  - "X yapmak istiyorum": X tarifleri; her birinde eksik malzemeler yazar,
+    malzemesi tamam olanlar önce gelir.
 """
 import json
 import os
@@ -22,6 +26,8 @@ from text_utils import canonical, tr_lower
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 MAX_RESULTS = 5
+CANDIDATES = 300       # sıralamadan önce bakılan en fazla tarif
+NO_EXPIRY = 10_000      # main.py'deki ile aynı: SKT'si başlamamış ürün
 MAX_NAMES = 6           # LLM'den gelen en fazla yemek / malzeme sayısı
 
 SYSTEM_PROMPT = """Sen bir yemek tarifi uygulamasında kullanıcının mesajını çözümleyen bir yardımcısın.
@@ -178,32 +184,90 @@ def preference_filter(user: dict) -> dict:
     return f
 
 
-def _rank_expr(sort_by_title_length: bool) -> dict:
-    # Tam eşleşen kısa başlıklar ("Menemen") ya da az malzemeli tarifler önce gelsin
-    if sort_by_title_length:
-        return {"$strLenCP": "$title"}
-    return {"$size": {"$ifNull": ["$product_ids", []]}}
+def _ancestors(pid: str, parents: dict) -> list[str]:
+    """kasar-peyniri -> [kasar-peyniri, cheese, dairy] (main.py → _with_ancestors)."""
+    chain = []
+    while pid and pid not in chain:
+        chain.append(pid)
+        pid = parents.get(pid)
+    return chain
 
 
-def _search(recipes, query: dict, sort_by_title_length: bool) -> list[dict]:
-    return list(recipes.aggregate([
-        {"$match": query},
-        {"$addFields": {"_rank": _rank_expr(sort_by_title_length)}},
-        {"$sort": {"_rank": 1, "title": 1}},
-        {"$limit": MAX_RESULTS},
-        {"$project": {"title": 1, "image": 1, "category": 1, "course": 1}},
-    ]))
+class Kitchen:
+    """Kullanıcının elindekiler: dolap (öneri motorundan) + her evde olanlar
+    (tuz, su...) + mesajda "elimde var" dediği malzemeler."""
+
+    def __init__(self, owned: dict[str, int], always: set[str], parents: dict):
+        self.owned = owned          # id -> SKT'ye kalan gün (dolaptakiler ve üst grupları)
+        self.parents = parents
+        self.have = set(owned) | set(always)
+
+    def add_mentioned(self, node: dict, covering: set[str]) -> None:
+        self.have.update(_ancestors(node["_id"], self.parents))
+        if not node.get("selectable", True):
+            # "elimde tavuk var" -> göğüs, but... hangisini isteyen tarif olursa olsun karşılanır
+            self.have.update(covering)
+
+    def missing(self, r: dict) -> list[str]:
+        return [p for p in r.get("product_ids", []) if p not in self.have]
+
+    def soonest(self, r: dict) -> int:
+        """Tarifte kullanılan, dolaptaki ürünlerin SKT'si en yakın olanı."""
+        return min((self.owned[p] for p in r.get("product_ids", []) if p in self.owned),
+                   default=NO_EXPIRY)
 
 
-def _summary(r: dict) -> dict:
-    return {
-        "id": r["_id"],
-        "title": r["title"],
-        "image": r.get("image"),
-        "category": r.get("category"),
-        "course": r.get("course"),
-        "course_name": COURSES.get(r.get("course")),
-    }
+def _is_basic(r: dict) -> bool:
+    """Salça, sos, toz gibi "ev yapımı temel" tarifler: istenmedikçe sona."""
+    return r.get("course") == "basics"
+
+
+_FIELDS = {"title": 1, "image": 1, "category": 1, "course": 1,
+           "product_ids": 1, "fully_matched": 1}
+
+
+def _find(recipes, query: dict) -> list[dict]:
+    return list(recipes.find(query, _FIELDS).limit(CANDIDATES))
+
+
+def _names(ids: set[str], products) -> dict[str, str]:
+    return {p["_id"]: tr_lower(p["name"])
+            for p in products.find({"_id": {"$in": sorted(ids)}}, {"name": 1})}
+
+
+def _note(r: dict, missing: list[str], names: dict[str, str]) -> str | None:
+    """Kartın alt satırı: "Ana yemek · ✓ Malzemeler tamam" ya da "Çorba · Eksik: soğan"."""
+    parts = []
+    course = COURSES.get(r.get("course"))
+    if course:
+        parts.append(course)
+    if missing:
+        shown = [names.get(m, m) for m in missing[:3]]
+        more = f" +{len(missing) - 3}" if len(missing) > 3 else ""
+        parts.append("Eksik: " + ", ".join(shown) + more)
+    elif r.get("fully_matched"):
+        parts.append("✓ Malzemeler tamam")
+    return " · ".join(parts) or None
+
+
+def _summaries(found: list[dict], kitchen: Kitchen, products) -> list[dict]:
+    missing_of = {r["_id"]: kitchen.missing(r) for r in found}
+    names = _names({m for ms in missing_of.values() for m in ms}, products)
+    out = []
+    for r in found:
+        missing = missing_of[r["_id"]]
+        out.append({
+            "id": r["_id"],
+            "title": r["title"],
+            "image": r.get("image"),
+            "category": r.get("category"),
+            "course": r.get("course"),
+            "course_name": COURSES.get(r.get("course")),
+            "can_make": bool(r.get("fully_matched")) and not missing,
+            "missing": [names.get(m, m) for m in missing],
+            "note": _note(r, missing, names),
+        })
+    return out
 
 
 def _join(names: list[str]) -> str:
@@ -216,7 +280,11 @@ def _join(names: list[str]) -> str:
 
 # ---------- Hepsi bir arada ----------
 
-def answer_chat(message: str, user: dict, products, recipes) -> dict:
+def answer_chat(message: str, user: dict, products, recipes,
+                owned: dict[str, int] | None = None,
+                always: set[str] | None = None,
+                parents: dict | None = None) -> dict:
+    """owned/always/parents main.py'deki öneri motorundan gelir (dolap bilgisi)."""
     try:
         parsed = extract(message)
     except LLMError as e:
@@ -227,13 +295,16 @@ def answer_chat(message: str, user: dict, products, recipes) -> dict:
             "understood": {"dishes": [], "ingredients": [], "unknown": []},
         }
 
+    kitchen = Kitchen(owned or {}, always or set(), parents or {})
     dishes = parsed["dishes"]
     matched, unknown, ingredient_sets = [], [], []
     for name in parsed["ingredients"]:
         node = _find_node(name, products)
         if node:
             matched.append(node["name"])
-            ingredient_sets.append(_covering_ids(node, products))
+            covering = _covering_ids(node, products)
+            ingredient_sets.append(covering)
+            kitchen.add_mentioned(node, covering)
         else:
             unknown.append(name)
 
@@ -249,27 +320,59 @@ def answer_chat(message: str, user: dict, products, recipes) -> dict:
                      "yazarsan sana tarif bulayım.")
         return {"reply": reply, "recipes": [], "understood": understood}
 
-    ingredient_query = [{"product_ids": {"$in": sorted(ids)}} for ids in ingredient_sets]
+    uses_all = [{"product_ids": {"$in": sorted(ids)}} for ids in ingredient_sets]
     dish_query = (
         {"$or": [{"title": {"$regex": _title_regex(d), "$options": "i"}} for d in dishes]}
         if dishes else None
     )
 
-    found = []
-    if dish_query and ingredient_query:     # "tavukla sote": ikisine birden uyanlar
-        found = _search(recipes, {**prefs, **dish_query, "$and": ingredient_query}, True)
-    if not found and dish_query:            # sadece yemek adı
-        found = _search(recipes, {**prefs, **dish_query}, True)
-    if not found and ingredient_query:      # sadece malzemeler
-        found = _search(recipes, {**prefs, "$and": ingredient_query}, False)
+    def by_dish(found):
+        # malzemesi tamam olanlar, sonra eksiği az olanlar, sonra kısa başlıklar ("Menemen")
+        return sorted(found, key=lambda r: (len(kitchen.missing(r)),
+                                            not r.get("fully_matched"),
+                                            len(r["title"]), r["title"]))
+
+    found, complete = [], False
+    if dish_query:
+        query = {**prefs, **dish_query}
+        if uses_all:                                  # "tavukla sote"
+            found = by_dish(_find(recipes, {**query, "$and": uses_all}))
+        if not found:
+            found = by_dish(_find(recipes, query))
+    else:
+        # 1) Dolaptakiler + yazdıklarıyla EKSİKSİZ yapılabilenler (öneri motoru gibi)
+        makeable = _find(recipes, {
+            **prefs,
+            "fully_matched": True,
+            "$and": uses_all + [
+                {"product_ids": {"$not": {"$elemMatch": {"$nin": sorted(kitchen.have)}}}},
+            ],
+        })
+        if makeable:
+            complete = True
+            # SKT'si yakın ürünü kullananlar önce; sonra elindekilerden çoğunu
+            # kullanan "doyurucu" tarifler. Salça, sos gibi temel tarifler en sona.
+            found = sorted(makeable, key=lambda r: (_is_basic(r), kitchen.soonest(r),
+                                                    -len(r.get("product_ids", [])), r["title"]))
+        else:
+            # 2) Yazdıklarını içeren ama eksiği olanlar, eksiği az olan önce
+            found = sorted(_find(recipes, {**prefs, "$and": uses_all}),
+                           key=lambda r: (_is_basic(r), len(kitchen.missing(r)),
+                                          -len(r.get("product_ids", [])), r["title"]))
+    found = found[:MAX_RESULTS]
 
     if found:
         if dishes and not ingredient_sets:
             reply = f"{_join(dishes)} için bulduğum tarifler:"
-        elif ingredient_sets and not dishes:
-            reply = f"{_join(matched)} ile yapabileceğin tarifler:"
-        else:
+        elif dishes:
             reply = "İşte bulduğum tarifler:"
+        elif complete:
+            listed = ", ".join(tr_lower(m) for m in matched)
+            reply = (f"Dolabındakiler ve yazdıklarınla ({listed}) eksiksiz yapabileceğin tarifler"
+                     + (", SKT'si yaklaşanları kullananlar önce:" if kitchen.owned else ":"))
+        else:
+            reply = (f"Elindekilerle eksiksiz yapabileceğin bir tarif bulamadım. "
+                     f"{_join(matched)} içeren, birkaç malzemesi eksik tarifler:")
         notes = []
         if unknown:
             notes.append(f"{_join(unknown)} malzemesini tanıyamadığım için hesaba katmadım.")
@@ -283,4 +386,5 @@ def answer_chat(message: str, user: dict, products, recipes) -> dict:
             reply += " Alerjen ve beslenme tercihlerine uyanlara baktım."
         reply += " Başka bir yemek ya da malzeme yazmayı dener misin?"
 
-    return {"reply": reply, "recipes": [_summary(r) for r in found], "understood": understood}
+    return {"reply": reply, "recipes": _summaries(found, kitchen, products),
+            "understood": understood}

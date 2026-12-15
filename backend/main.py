@@ -794,4 +794,11 @@ class ChatRequest(BaseModel):
 
 @app.post("/chat")
 def chat(body: ChatRequest, user: dict = Depends(current_user)):
-    return answer_chat(body.message.strip(), user, products, recipes)
+    # Öneri motorunun dolap bilgisi (#18): elindekiler, SKT'leri, her evde olanlar
+    parents = _parents()
+    return answer_chat(
+        body.message.strip(), user, products, recipes,
+        owned=_owned(user, parents),
+        always={p["_id"] for p in products.find({"always_available": True}, {"_id": 1})},
+        parents=parents,
+    )

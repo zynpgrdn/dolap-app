@@ -1,4 +1,4 @@
-"""Tariflerdeki malzemelerin ürün kataloğuyla ne kadar eşleştiğini raporlar (#9).
+uvicorn main:app --reload --host 0.0.0.0 --port 8000"""Tariflerdeki malzemelerin ürün kataloğuyla ne kadar eşleştiğini raporlar (#9).
 
 build_products.py'den SONRA çalıştırılır; onun yazdığı alanları okur.
     py -3.10 match_report.py
