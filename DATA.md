@@ -154,9 +154,11 @@ SKT (`expires_at`) kuralları:
 - **Dondurucu** (sadece `meat` ve `seafood`): alış tarihi + 90 gün. "Çözdür" → o gün + `shelf_life_days`.
 - **Uyarı:** 2 gün veya daha az kaldıysa "yaklaşıyor", geçtiyse "geçmiş". Günler Türkiye saatine göre hesaplanır.
 
-Miktar kuralları (#4 kararı):
+Miktar kuralları (#4 kararı, #17'de güncellendi):
 - Ürün eklenirken miktar ve birim girilir. Varsayılan: et ve balıkta 500 g, diğerlerinde 1 adet.
-- Tarif malzemelerindeki miktarlar güvenilir ayrıştırılamadığı için otomatik düşülmez. Kullanıcı "Kullandım" ile ne kadar kullandığını girer. Miktar 0'a inerse ürün dolaptan çıkar.
+- "Yaptım" (#17): kullanıcı tarifin ne kadarını yaptığını seçer (yarım, tam, 1,5 / 2 / 3 katı); tarif satırlarındaki miktarlar (`amounts.py`) o oranda dolaptan otomatik düşülür. Ölçüler tahminidir: 1 su bardağı = 200 ml, un için 1 ml ≈ 0,6 g, 1 paket un = 1 kg, 1 yumurta ≈ 55 g gibi. Miktarı yazmayan ya da birimi çevrilemeyen ürünler düşülmez, kullanıcıya listelenir.
+- "Kullandım" ile miktar elle de düşülebilir.
+- Miktar 0'a inen ürün silinmez: `finished: true` olur ve Dolabım'ın altında "Bitenler"de görünür. Bitenler önerilerde, SKT uyarılarında ve "Yaptım"da sayılmaz. Aynı ürün yeniden eklenince eski "bitti" kaydı silinir.
 - "Miktarı düzenle" elde kalanı ve birimi düzeltir. Miktar alanı olmadan eklenmiş eski kayıtlar "1 adet" sayılır.
 
 ## Uç noktalar
@@ -186,12 +188,12 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 | POST | `/pantry` | 🔒 | `product_id`, `purchased_at?` (YYYY-MM-DD), `opened?`, `frozen?`, `quantity?` (varsayılan 1), `unit?` (varsayılan `adet`) | `item` (201) |
 | POST | `/pantry/{id}/open` | 🔒 | – | `item` |
 | POST | `/pantry/{id}/thaw` | 🔒 | – | `item` |
-| POST | `/pantry/{id}/use` | 🔒 | `amount` (ürünün kendi biriminde) | `{removed, item}`. Hepsi kullanıldıysa `removed: true` ve ürün silinir |
+| POST | `/pantry/{id}/use` | 🔒 | `amount` (ürünün kendi biriminde) | `{finished, item}`. Hepsi kullanıldıysa `finished: true`, ürün "Bitenler"e geçer |
 | PUT | `/pantry/{id}/quantity` | 🔒 | `quantity`, `unit` | `item` |
 | DELETE | `/pantry/{id}` | 🔒 | – | boş (204) |
 | GET | `/alerts` | 🔒 | – | `{expired: [item], expiring_soon: [item]}` |
 
-`item` = `{id, product_id, name, category, storage, purchased_at, opened, opened_at, frozen, expires_at, days_left, expired, expiring_soon, quantity, unit, quantity_text}`. `quantity_text` ekranda gösterilecek hazır metindir: `"1,5 L"`, `"6 adet"`. `days_left` açılmamış paketli üründe `null`.
+`item` = `{id, product_id, name, category, storage, purchased_at, opened, opened_at, frozen, expires_at, days_left, expired, expiring_soon, quantity, unit, quantity_text, finished, finished_at}`. `GET /pantry` bitenleri en sonda döndürür. `quantity_text` ekranda gösterilecek hazır metindir: `"1,5 L"`, `"6 adet"`. `days_left` açılmamış paketli üründe `null`.
 
 ### Tarifler (#2)
 
@@ -199,8 +201,11 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 |---|---|---|---|---|
 | GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
 | GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional}], instructions}` |
+| POST | `/recipes/{id}/cooked` | 🔒 | `portion` (0,5 · 1 · 1,5 · 2 · 3) | `{portion, deducted: [{name, used_text, left_text}], finished: [ad], skipped: [{name, reason}]}` |
 | GET | `/recommendations` | 🔒 | `mode` (`expiring` · `ingredient` + `product_id` · `side` + `recipe_id`) | `{mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product}]}` (en çok 30) |
 
 Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır. `is_group: true` olanlar bir kategoridir (ör. `chicken`); dolapta `category` ya da `parent`'ı bu id olan herhangi bir ürün varsa karşılanmış sayılır.
 
 Öneriler (#11, #12): sadece zorunlu malzemelerinin hepsi dolapta olan tarifler gelir; kullanıcının alerjenleri ve diyeti süzülür. `soonest_product` tarifte kullanılan, SKT'si en yakın dolap ürününün adıdır (ör. `"Süt"`), `soonest_days` ona kalan gündür (`null`: açılmamış paketli). `side` modunda türü belli olmayan ya da `basics` (salça, sos) olan tarif seçilirse 400 ve açıklayıcı bir mesaj döner.
+
+"Yaptım" (#17): `POST /recipes/{id}/cooked`. Her tarif ürünü için dolapta SKT'si en yakın kayıttan düşülür; grup ürünleri de sayılır (tarif "peynir" istiyor → kaşardan düşülür). İsteğe bağlı malzemeler düşülmez.
