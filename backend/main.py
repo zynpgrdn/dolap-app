@@ -11,9 +11,11 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from pymongo import MongoClient
 from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
@@ -44,17 +46,79 @@ users.create_index("email", unique=True)
 products = db["products"]
 
 app = FastAPI(title="DolApp API")
+
+
+# ---------- Doğrulama hataları (422) Türkçe ve tek cümle (F09) ----------
+# Uygulama "detail" metin olunca onu gösteriyor; liste olunca sadece "hata 422" diyordu.
+
+_FIELD_NAMES = {
+    "first_name": "Ad", "last_name": "Soyad", "email": "E-posta", "password": "Şifre",
+    "code": "Kod", "quantity": "Miktar", "amount": "Miktar", "portion": "Porsiyon",
+    "message": "Mesaj",
+}
+
+
+def _num(v) -> str:
+    return f"{v:g}" if isinstance(v, (int, float)) else str(v)
+
+
+def _validation_message(err: dict) -> str:
+    loc = [str(x) for x in err.get("loc", ()) if x not in ("body", "query", "path")]
+    key = loc[-1] if loc else ""
+    field = _FIELD_NAMES.get(key, key or "Bilgi")
+    kind = err.get("type", "")
+    ctx = err.get("ctx") or {}
+    if key == "email" and kind in ("value_error", "string_type"):
+        return "Geçerli bir e-posta girin."
+    if kind == "value_error":           # kendi doğrulayıcılarımızın Türkçe mesajı
+        return str(err.get("msg", "")).removeprefix("Value error, ")
+    if kind == "string_too_long":
+        return f"{field} en fazla {ctx.get('max_length')} karakter olabilir."
+    if kind == "string_too_short":
+        n = ctx.get("min_length", 1)
+        return f"{field} boş olamaz." if n <= 1 else f"{field} en az {n} karakter olmalı."
+    if kind == "less_than_equal":
+        return f"{field} en fazla {_num(ctx.get('le'))} olabilir."
+    if kind in ("greater_than", "greater_than_equal"):
+        return f"{field} 0'dan büyük olmalı."
+    if kind in ("float_parsing", "int_parsing", "float_type", "int_type"):
+        return f"{field} bir sayı olmalı."
+    if kind == "missing":
+        return f"{field} eksik."
+    return f"{field} geçersiz."
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    message = _validation_message(errors[0]) if errors else "Bilgileri kontrol edin."
+    return JSONResponse(status_code=422, content={"detail": message})
 bearer = HTTPBearer()
 optional_bearer = HTTPBearer(auto_error=False)  # token varsa okunur, yoksa hata vermez
 
 
 # ---------- İstek modelleri ----------
 
+# bcrypt en fazla 72 BAYT alır. ş, ğ, ü gibi harfler UTF-8'de 2 bayt olduğu için
+# 64 karakterlik Türkçe bir şifre sınırı aşabilir (H05). Uygulamadaki
+# validators.dart aynı kuralı kullanır.
+MAX_PASSWORD_BYTES = 72
+PASSWORD_TOO_LONG = ("Şifre çok uzun. Daha kısa bir şifre seç "
+                     "(ş, ğ, ü gibi harfler iki karakter sayılır).")
+
+
 class RegisterRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=50)
     last_name: str = Field(min_length=1, max_length=50)
     email: EmailStr
     password: str = Field(min_length=6, max_length=64)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValueError(PASSWORD_TOO_LONG)
+        return v
 
 
 class LoginRequest(BaseModel):
@@ -183,6 +247,10 @@ def register(body: RegisterRequest, background: BackgroundTasks):
 
 @app.post("/login")
 def login(body: LoginRequest):
+    # 72 bayttan uzun şifre hiçbir hesabın şifresi olamaz; bcrypt'e sormadan
+    # aynı mesajı dön, yoksa bcrypt hata verip sunucu 500 dönüyordu (H06).
+    if len(body.password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
     user = users.find_one({"email": body.email.lower()})
     if not user or not bcrypt.checkpw(body.password.encode(), user["password_hash"].encode()):
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
