@@ -458,6 +458,10 @@ def main():
                 _, a, an = classify(n)
                 allergens |= set(a)
                 animal |= set(an)
+        # "tavuk" ve "tavuk eti" ikisi de chicken'a bağlanır: aynı id bir kez sayılsın.
+        # Zorunluda olan id isteğe bağlılardan da çıkarılır.
+        required_ids = list(dict.fromkeys(required_ids))
+        optional_ids = [i for i in dict.fromkeys(optional_ids) if i not in required_ids]
         diet = diet_of(animal)
         diets[diet] += 1
         fully += not unmatched

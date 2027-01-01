@@ -607,7 +607,9 @@ def get_recipe(recipe_id: str, user: dict | None = Depends(optional_user)):
     ids = r.get("product_ids")
     if ids is None:  # build_products.py henüz bu alanı yazmadıysa
         ids = [slugify(n) for n in r.get("ingredient_names", [])]
-    optional_ids = r.get("optional_product_ids", [])
+    # Aynı ürün iki satırda geçse bile bir kez gösterilir ("tavuk" + "tavuk eti")
+    ids = list(dict.fromkeys(ids))
+    optional_ids = [i for i in dict.fromkeys(r.get("optional_product_ids", [])) if i not in ids]
     found = {p["_id"]: p for p in products.find({"_id": {"$in": ids + optional_ids}})}
     matched = []
     for pid in ids + optional_ids:
@@ -723,7 +725,7 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
 
     deducted, finished, skipped = [], [], []
     used_items: set[str] = set()
-    for pid in r.get("product_ids", []):
+    for pid in dict.fromkeys(r.get("product_ids", [])):   # aynı ürün bir kez düşülür
         # Aynı üründen birden fazla kayıt olabilir (1 L + 1 L süt): SKT'si yakın olandan başlanır,
         # o yetmezse kalan miktar sıradakinden düşülür.
         candidates = [i for i in items if i["id"] not in used_items
