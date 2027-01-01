@@ -74,6 +74,28 @@ class ApiService {
     return Map<String, dynamic>.from(data['user']);
   }
 
+  /// Şifremi unuttum (E01): e-postaya 6 haneli kod gönderir.
+  /// Kayıtlı olmasa da aynı mesaj döner.
+  static Future<String> forgotPassword(String email) async {
+    final data = _parse(await _post('/forgot-password', {'email': email}));
+    return data['message'] as String;
+  }
+
+  /// Kod doğruysa şifreyi değiştirir ve kullanıcıyı giriş yapmış sayar.
+  static Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final data = _parse(await _post('/reset-password', {
+      'email': email,
+      'code': code,
+      'new_password': newPassword,
+    }));
+    await _saveToken(data['token']);
+    return Map<String, dynamic>.from(data['user']);
+  }
+
   /// Kayıtlı token varsa kullanıcıyı döndürür, yoksa ya da geçersizse null.
   static Future<Map<String, dynamic>?> me() async {
     final token = await readToken();

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../navigation.dart';
 import '../validators.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -83,7 +84,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     validator: (v) => validateRequired(v, 'Şifre'),
                   ),
-                  const SizedBox(height: 24),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ForgotPasswordScreen(initialEmail: _email.text.trim()),
+                      )),
+                      child: const Text('Şifremi unuttum'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   FilledButton(
                     onPressed: _loading ? null : _login,
                     child: _loading

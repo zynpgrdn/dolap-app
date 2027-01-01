@@ -62,7 +62,7 @@ app = FastAPI(title="DolApp API")
 _FIELD_NAMES = {
     "first_name": "Ad", "last_name": "Soyad", "email": "E-posta", "password": "Şifre",
     "code": "Kod", "quantity": "Miktar", "amount": "Miktar", "portion": "Porsiyon",
-    "message": "Mesaj",
+    "message": "Mesaj", "new_password": "Yeni şifre",
 }
 
 
@@ -120,6 +120,12 @@ PASSWORD_TOO_LONG = ("Şifre çok uzun. Daha kısa bir şifre seç "
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
+def check_password_bytes(v: str) -> str:
+    if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(PASSWORD_TOO_LONG)
+    return v
+
+
 class RegisterRequest(BaseModel):
     first_name: Name
     last_name: Name
@@ -129,9 +135,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_fits_bcrypt(cls, v: str) -> str:
-        if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError(PASSWORD_TOO_LONG)
-        return v
+        return check_password_bytes(v)
 
 
 class LoginRequest(BaseModel):
@@ -141,6 +145,21 @@ class LoginRequest(BaseModel):
 
 class VerifyRequest(BaseModel):
     code: str = Field(min_length=6, max_length=6)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=6, max_length=64)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_fits_bcrypt(cls, v: str) -> str:
+        return check_password_bytes(v)
 
 
 class PreferencesRequest(BaseModel):
@@ -205,17 +224,18 @@ def new_verification() -> tuple[str, dict]:
     }
 
 
-def send_verification_email(to: str, first_name: str, code: str) -> None:
+def send_code_email(to: str, first_name: str, code: str, *, subject: str,
+                    purpose: str, dev_label: str) -> None:
     if not SMTP_USER or not SMTP_PASSWORD:
-        print(f"[GELİŞTİRME] {to} için doğrulama kodu: {code}")
+        print(f"[GELİŞTİRME] {to} için {dev_label}: {code}")
         return
     msg = EmailMessage()
-    msg["Subject"] = "DolApp - E-posta doğrulama kodun"
+    msg["Subject"] = subject
     msg["From"] = f"DolApp <{SMTP_USER}>"
     msg["To"] = to
     msg.set_content(
         f"Merhaba {first_name},\n\n"
-        f"DolApp hesabını doğrulamak için kodun: {code}\n\n"
+        f"{purpose} kodun: {code}\n\n"
         f"Kod {CODE_EXPIRE_MINUTES} dakika geçerlidir.\n"
         "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin."
     )
@@ -224,7 +244,21 @@ def send_verification_email(to: str, first_name: str, code: str) -> None:
             smtp.login(SMTP_USER, SMTP_PASSWORD)
             smtp.send_message(msg)
     except Exception as e:
-        print(f"[HATA] Doğrulama e-postası gönderilemedi ({to}): {e}")
+        print(f"[HATA] {subject} e-postası gönderilemedi ({to}): {e}")
+
+
+def send_verification_email(to: str, first_name: str, code: str) -> None:
+    send_code_email(to, first_name, code,
+                    subject="DolApp - E-posta doğrulama kodun",
+                    purpose="DolApp hesabını doğrulamak için",
+                    dev_label="doğrulama kodu")
+
+
+def send_reset_email(to: str, first_name: str, code: str) -> None:
+    send_code_email(to, first_name, code,
+                    subject="DolApp - Şifre sıfırlama kodun",
+                    purpose="DolApp şifreni sıfırlamak için",
+                    dev_label="şifre sıfırlama kodu")
 
 
 # ---------- Uç noktalar ----------
@@ -315,6 +349,56 @@ def login(body: LoginRequest):
         record_login_fail(email)
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
     clear_login_fails(email)
+    return {"token": create_token(str(user["_id"])), "user": user_to_json(user)}
+
+
+# ---------- Şifremi unuttum (E01) ----------
+# E-posta doğrulamadaki kod sistemi (new_verification, hash_code) aynen kullanılır.
+# Kod kullanıcının "password_reset" alanında tutulur.
+
+FORGOT_MESSAGE = "Bu e-posta kayıtlıysa şifre sıfırlama kodu gönderildi."
+
+
+@app.post("/forgot-password")
+def forgot_password(body: ForgotPasswordRequest, background: BackgroundTasks):
+    """Kayıtlı olsun olmasın aynı cevap: hangi e-postanın kayıtlı olduğu buradan anlaşılmaz."""
+    user = users.find_one({"email": body.email.lower()})
+    if user:
+        r = user.get("password_reset")
+        too_soon = r and (datetime.now(timezone.utc) - _utc(r["last_sent_at"])
+                          ).total_seconds() < RESEND_WAIT_SECONDS
+        if not too_soon:     # 60 saniyede bir kod gönderilir (uygulama da geri sayar)
+            code, reset = new_verification()
+            users.update_one({"_id": user["_id"]}, {"$set": {"password_reset": reset}})
+            background.add_task(send_reset_email, user["email"], user["first_name"], code)
+    return {"message": FORGOT_MESSAGE}
+
+
+@app.post("/reset-password")
+def reset_password(body: ResetPasswordRequest):
+    email = body.email.lower()
+    user = users.find_one({"email": email})
+    r = user.get("password_reset") if user else None
+    if not r:
+        raise HTTPException(status_code=400, detail="Kod hatalı ya da süresi dolmuş. Yeni kod iste.")
+    if r["attempts"] >= MAX_CODE_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="Çok fazla hatalı deneme. Yeni kod iste.")
+    if datetime.now(timezone.utc) > _utc(r["expires_at"]):
+        raise HTTPException(status_code=400, detail="Kodun süresi doldu. Yeni kod iste.")
+    if not hmac.compare_digest(hash_code(body.code), r["code_hash"]):
+        users.update_one({"_id": user["_id"]}, {"$inc": {"password_reset.attempts": 1}})
+        left = MAX_CODE_ATTEMPTS - r["attempts"] - 1
+        raise HTTPException(status_code=400, detail=f"Kod hatalı. Kalan deneme hakkı: {left}")
+    users.update_one({"_id": user["_id"]}, {
+        "$set": {
+            "password_hash": bcrypt.hashpw(body.new_password.encode(), bcrypt.gensalt()).decode(),
+            # Kodu e-postasından aldığı için adresin ona ait olduğu da kanıtlandı
+            "email_verified": True,
+        },
+        "$unset": {"password_reset": "", "verification": ""},
+    })
+    clear_login_fails(email)     # H09 kilidi varsa kalksın
+    user = users.find_one({"_id": user["_id"]})
     return {"token": create_token(str(user["_id"])), "user": user_to_json(user)}
 
 
