@@ -199,6 +199,14 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)) ->
 
 
 
+
+def verified_user(user: dict = Depends(current_user)) -> dict:
+    """E-postasını doğrulamış kullanıcı (H08). Doğrulamamışsa 403: uygulama zaten kod
+    ekranında tutuyor, bu kontrol aynı kuralı sunucuda da uygular (Swagger, başka istemci)."""
+    if not user.get("email_verified"):
+        raise HTTPException(status_code=403, detail="Önce e-posta adresini doğrulamalısın.")
+    return user
+
 def optional_user(credentials: HTTPAuthorizationCredentials | None = Depends(optional_bearer)) -> dict | None:
     """Giriş yapılmışsa kullanıcıyı, yapılmamışsa ya da token geçersizse None döndürür."""
     if credentials is None:
@@ -631,13 +639,13 @@ def find_own_item(item_id: str, user: dict) -> dict:
 
 
 @app.get("/pantry")
-def get_pantry(user: dict = Depends(current_user)):
+def get_pantry(user: dict = Depends(verified_user)):
     """Elde olanlar ve en altta bitenler ("finished": true)."""
     return user_pantry(user, include_finished=True)
 
 
 @app.post("/pantry", status_code=201)
-def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
+def add_to_pantry(body: PantryAddRequest, user: dict = Depends(verified_user)):
     product = products.find_one({"_id": body.product_id, "selectable": True})
     if not product or product.get("always_available"):
         raise HTTPException(status_code=404, detail="Ürün katalogda bulunamadı.")
@@ -681,7 +689,7 @@ def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
 
 
 @app.post("/pantry/{item_id}/open")
-def open_item(item_id: str, user: dict = Depends(current_user)):
+def open_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     if item["storage"] != "packaged":
         raise HTTPException(status_code=400, detail="Taze ürünlerde 'Açıldı' kullanılmaz.")
@@ -700,7 +708,7 @@ def open_item(item_id: str, user: dict = Depends(current_user)):
 
 
 @app.post("/pantry/{item_id}/thaw")
-def thaw_item(item_id: str, user: dict = Depends(current_user)):
+def thaw_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     if not item.get("frozen"):
         raise HTTPException(status_code=400, detail="Bu ürün dondurucuda değil.")
@@ -713,7 +721,7 @@ def thaw_item(item_id: str, user: dict = Depends(current_user)):
 
 
 @app.post("/pantry/{item_id}/use")
-def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_user)):
+def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(verified_user)):
     """Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün "Bitenler"e geçer ("finished": true)."""
     item = find_own_item(item_id, user)
     remaining = round(item.get("quantity", 1) - body.amount, 3)
@@ -728,7 +736,7 @@ def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_
 
 
 @app.put("/pantry/{item_id}/quantity")
-def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(current_user)):
+def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(verified_user)):
     """Elde kalan miktarı düzeltir (ör. "1 kg aldım, yarısı kaldı" -> 500 g)."""
     item = find_own_item(item_id, user)
     unit = check_unit(body.unit)
@@ -741,13 +749,13 @@ def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends
 
 
 @app.delete("/pantry/{item_id}", status_code=204)
-def delete_item(item_id: str, user: dict = Depends(current_user)):
+def delete_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     pantry.delete_one({"_id": item["_id"]})
 
 
 @app.get("/alerts")
-def alerts(user: dict = Depends(current_user)):
+def alerts(user: dict = Depends(verified_user)):
     items = user_pantry(user)
     return {
         "expired": [i for i in items if i["expired"]],
@@ -942,7 +950,7 @@ class CookedRequest(BaseModel):
 
 
 @app.post("/recipes/{recipe_id}/cooked")
-def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_user)):
+def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(verified_user)):
     """"Yaptım" (#17): tarifteki miktarlar x porsiyon dolaptan düşülür.
 
     Her ürün için SKT'si en yakın dolap kaydından düşülür; yetmezse aynı ürünün sıradaki
@@ -1021,7 +1029,7 @@ def recommendations(
     product_id: str | None = None,
     recipe_id: str | None = None,
     missing_max: int = 0,
-    user: dict = Depends(current_user),
+    user: dict = Depends(verified_user),
 ):
     """Dolaptakilerle yapılabilecek tarifler.
     mode=expiring: SKT'si yaklaşanları kullananlar önce
@@ -1125,7 +1133,7 @@ class ChatRequest(BaseModel):
 
 
 @app.post("/chat")
-def chat(body: ChatRequest, user: dict = Depends(current_user)):
+def chat(body: ChatRequest, user: dict = Depends(verified_user)):
     # Öneri motorunun dolap bilgisi (#18): elindekiler, SKT'leri, her evde olanlar
     parents = _parents()
     return answer_chat(
