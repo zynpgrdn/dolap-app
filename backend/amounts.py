@@ -65,7 +65,18 @@ _UNITS = [
     ("adet", "adet", 1), ("tane", "adet", 1), ("dilim", "adet", 1),
     ("paket", "paket", 1), ("poşet", "paket", 1), ("kutu", "paket", 1), ("kavanoz", "paket", 1),
     ("diş", "diş", 1), ("demet", "demet", 1), ("bağ", "demet", 1),
+    # tek başına yazılanlar ("1 kaşık un", "1 bardak süt") ve el ölçüleri
+    ("kaşık", "ml", 15), ("bardak", "ml", 200), ("avuç", "ml", 40),
+    ("tutam", "g", 0.5), ("çimdik", "g", 0.5),
 ]
+
+# Sayı ile birim arasına giren sözcükler: "1 tepeleme yemek kaşığı", "2 büyük su bardağı".
+# Bunlar atlanır ki birim bulunabilsin (yoksa "1 tane un" sanılıyordu). Değer = çarpan.
+_MODIFIERS = {
+    "tepeleme": 1.5, "tepeli": 1.5, "silme": 1.0, "dolu": 1.0, "dolusu": 1.0,
+    "büyük": 1.0, "küçük": 1.0, "orta": 1.0, "boy": 1.0, "iri": 1.0, "ufak": 1.0,
+    "kocaman": 1.0, "yarısı": 1.0,
+}
 _UNIT_RE = re.compile(
     r"^(" + "|".join(re.escape(u) for u, _, _ in sorted(_UNITS, key=lambda x: -len(x[0]))) + r")\b"
 )
@@ -78,6 +89,12 @@ def parse_amount(line: str) -> tuple[str, float] | None:
     value, rest = _leading_number(text)
     if value is None or value <= 0:
         return None
+    while True:                     # "tepeleme", "büyük" gibi sözcükleri atla
+        word, _, after = rest.partition(" ")
+        if word not in _MODIFIERS:
+            break
+        value *= _MODIFIERS[word]
+        rest = after.strip()
     m = _UNIT_RE.match(rest)
     if not m:
         return ("adet", value)
