@@ -15,8 +15,11 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from typing import Annotated
+
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
 from chatbot import answer_chat
@@ -107,9 +110,14 @@ PASSWORD_TOO_LONG = ("Şifre çok uzun. Daha kısa bir şifre seç "
                      "(ş, ğ, ü gibi harfler iki karakter sayılır).")
 
 
+# Baştaki/sondaki boşluklar silinir, sonra uzunluğa bakılır: "   " -> "Ad boş olamaz." (H07)
+# Şifreye uygulanmaz, şifredeki boşluklar şifrenin parçasıdır.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
 class RegisterRequest(BaseModel):
-    first_name: str = Field(min_length=1, max_length=50)
-    last_name: str = Field(min_length=1, max_length=50)
+    first_name: Name
+    last_name: Name
     email: EmailStr
     password: str = Field(min_length=6, max_length=64)
 
@@ -239,7 +247,11 @@ def register(body: RegisterRequest, background: BackgroundTasks):
         "preferences_completed": False,
         "created_at": datetime.now(timezone.utc),
     }
-    result = users.insert_one(user)
+    try:
+        result = users.insert_one(user)
+    except DuplicateKeyError:
+        # Aynı e-postayla iki istek tam aynı anda geldiyse ikincisi buraya düşer (H11)
+        raise HTTPException(status_code=409, detail="Bu e-posta ile kayıtlı bir hesap zaten var.")
     user["_id"] = result.inserted_id
     background.add_task(send_verification_email, email, user["first_name"], code)
     return {"token": create_token(str(result.inserted_id)), "user": user_to_json(user)}
@@ -379,10 +391,22 @@ class PantryQuantityRequest(BaseModel):
     unit: str
 
 
+# Birime göre en fazla miktar (F09). Uygulamadaki pantry_api.dart → kMaxAmount ile aynı.
+MAX_QUANTITY = {"adet": 500, "paket": 500, "g": 50000, "kg": 50, "ml": 50000, "l": 50}
+
+
 def check_unit(unit: str) -> str:
     if unit not in UNITS:
         raise HTTPException(status_code=400, detail="Geçersiz birim. Seçenekler: " + ", ".join(UNITS.values()))
     return unit
+
+
+def check_quantity(quantity: float, unit: str) -> None:
+    """Ör. 800 adet ya da 60 kg: "En fazla 500 adet girebilirsin." (422)"""
+    limit = MAX_QUANTITY.get(unit)
+    if limit is not None and quantity > limit:
+        raise HTTPException(status_code=422,
+                            detail=f"En fazla {limit:g} {UNITS[unit]} girebilirsin.")
 
 
 def quantity_text(quantity: float, unit: str) -> str:
@@ -472,6 +496,7 @@ def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Alış tarihi ileri bir tarih olamaz.")
 
     unit = check_unit(body.unit)
+    check_quantity(body.quantity, unit)
     frozen = body.frozen
     if frozen and product["category"] not in FREEZABLE_CATEGORIES:
         raise HTTPException(status_code=400, detail="Bu ürün dondurucuya eklenemez.")
@@ -556,7 +581,9 @@ def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_
 def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(current_user)):
     """Elde kalan miktarı düzeltir (ör. "1 kg aldım, yarısı kaldı" -> 500 g)."""
     item = find_own_item(item_id, user)
-    update = {"quantity": body.quantity, "unit": check_unit(body.unit)}
+    unit = check_unit(body.unit)
+    check_quantity(body.quantity, unit)
+    update = {"quantity": body.quantity, "unit": unit}
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     product = products.find_one({"_id": item["product_id"]})
@@ -675,7 +702,9 @@ def get_recipe(recipe_id: str, user: dict | None = Depends(optional_user)):
     ids = r.get("product_ids")
     if ids is None:  # build_products.py henüz bu alanı yazmadıysa
         ids = [slugify(n) for n in r.get("ingredient_names", [])]
-    optional_ids = r.get("optional_product_ids", [])
+    # Aynı ürün iki satırda geçse bile bir kez gösterilir ("tavuk" + "tavuk eti")
+    ids = list(dict.fromkeys(ids))
+    optional_ids = [i for i in dict.fromkeys(r.get("optional_product_ids", [])) if i not in ids]
     found = {p["_id"]: p for p in products.find({"_id": {"$in": ids + optional_ids}})}
     matched = []
     for pid in ids + optional_ids:
@@ -791,7 +820,7 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
 
     deducted, finished, skipped = [], [], []
     used_items: set[str] = set()
-    for pid in r.get("product_ids", []):
+    for pid in dict.fromkeys(r.get("product_ids", [])):   # aynı ürün bir kez düşülür
         # Aynı üründen birden fazla kayıt olabilir (1 L + 1 L süt): SKT'si yakın olandan başlanır,
         # o yetmezse kalan miktar sıradakinden düşülür.
         candidates = [i for i in items if i["id"] not in used_items
@@ -939,7 +968,8 @@ def recommendations(
 # ---------- Asistan (#14) ----------
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=500)
+    # "   " -> "Mesaj boş olamaz." ve yapay zekâya hiç gitmez (H20)
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 @app.post("/chat")
