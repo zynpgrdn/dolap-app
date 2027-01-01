@@ -698,7 +698,8 @@ class CookedRequest(BaseModel):
 def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_user)):
     """"Yaptım" (#17): tarifteki miktarlar x porsiyon dolaptan düşülür.
 
-    Her ürün için SKT'si en yakın dolap kaydından düşülür. Biten ürün silinmez,
+    Her ürün için SKT'si en yakın dolap kaydından düşülür; yetmezse aynı ürünün sıradaki
+    kaydından devam edilir. Biten ürün silinmez,
     "Bitenler"e geçer. Miktarı yazmayan ya da birimi çevrilemeyen ürünler "skipped"te listelenir.
     """
     r = recipes.find_one({"_id": recipe_id}, {"product_ids": 1, "raw_ingredients": 1})
@@ -710,39 +711,58 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
     parents = _parents()
     items = user_pantry(user)           # SKT'si en yakın önce, bitenler hariç
 
-    deducted, finished, skipped = [], [], []
-    used_items: set[str] = set()
-    for pid in r.get("product_ids", []):
-        item = next((i for i in items if i["id"] not in used_items
-                     and pid in _with_ancestors(i["product_id"], parents)), None)
-        if item is None:                # dolapta yok (ya da tuz/su gibi hep var sayılan)
-            continue
-        used_items.add(item["id"])
-        if pid not in amounts:
-            skipped.append({"name": item["name"], "reason": "tarifte miktarı yazmıyor"})
-            continue
+    def need_in(item: dict, pid: str) -> float | None:
+        """Tarifin bu ürün için istediği miktar, dolap kaydının kendi biriminde."""
         total = 0.0
         for kind, value in amounts[pid]:
             amount = convert(kind, value * body.portion, item["product_id"], item["category"], item["unit"])
             if amount is None:
-                total = None
-                break
+                return None
             total += amount
-        if total is None:
-            skipped.append({"name": item["name"], "reason": "ölçü dolaptaki birime çevrilemedi"})
+        return total
+
+    deducted, finished, skipped = [], [], []
+    used_items: set[str] = set()
+    for pid in r.get("product_ids", []):
+        # Aynı üründen birden fazla kayıt olabilir (1 L + 1 L süt): SKT'si yakın olandan başlanır,
+        # o yetmezse kalan miktar sıradakinden düşülür.
+        candidates = [i for i in items if i["id"] not in used_items
+                      and pid in _with_ancestors(i["product_id"], parents)]
+        if not candidates:              # dolapta yok (ya da tuz/su gibi hep var sayılan)
             continue
-        remaining = round(item["quantity"] - total, 3)
-        doc = {"_id": ObjectId(item["id"])}
-        if remaining <= 0:
-            mark_finished(doc)
-            finished.append(item["name"])
-        else:
-            pantry.update_one(doc, {"$set": {"quantity": remaining}})
-            deducted.append({
-                "name": item["name"],
-                "used_text": quantity_text(round(total, 2), item["unit"]),
-                "left_text": quantity_text(remaining, item["unit"]),
-            })
+        if pid not in amounts:
+            used_items.add(candidates[0]["id"])
+            skipped.append({"name": candidates[0]["name"], "reason": "tarifte miktarı yazmıyor"})
+            continue
+        left = 1.0                      # tarifin bu ürün için henüz karşılanmamış oranı
+        converted = False
+        for item in candidates:
+            need = need_in(item, pid)
+            if need is None:            # bu kaydın birimine çevrilemedi, sıradakine bak
+                continue
+            converted = True
+            used_items.add(item["id"])
+            need_here = need * left
+            remaining = round(item["quantity"] - need_here, 3)
+            doc = {"_id": ObjectId(item["id"])}
+            if remaining <= 0:
+                mark_finished(doc)
+                if item["name"] not in finished:
+                    finished.append(item["name"])
+                left -= item["quantity"] / need if need > 0 else left
+                if left <= 1e-9:
+                    break
+            else:
+                pantry.update_one(doc, {"$set": {"quantity": remaining}})
+                deducted.append({
+                    "name": item["name"],
+                    "used_text": quantity_text(round(need_here, 2), item["unit"]),
+                    "left_text": quantity_text(remaining, item["unit"]),
+                })
+                break
+        if not converted:
+            used_items.add(candidates[0]["id"])
+            skipped.append({"name": candidates[0]["name"], "reason": "ölçü dolaptaki birime çevrilemedi"})
     return {"portion": body.portion, "deducted": deducted, "finished": finished, "skipped": skipped}
 
 
