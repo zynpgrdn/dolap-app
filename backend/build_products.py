@@ -269,6 +269,18 @@ def diet_of(animal: set) -> str:
         return "vegetarian"
     return "vegan"
 
+# Okunuşu aynı olan adları birleştirmek için ("cherry domates" = "çeri domates")
+_SOUND = str.maketrans("çşğıöüâîû", "csgiouaiu")
+
+
+def sound_key(name: str) -> str:
+    """Adı okunuş anahtarına çevirir: "cherry domates" ve "çeri domates" -> "ceri domates"."""
+    s = tr_lower(name).translate(_SOUND)
+    for a, b in (("ch", "c"), ("sh", "s"), ("w", "v"), ("x", "ks"), ("q", "k")):
+        s = s.replace(a, b)
+    s = re.sub(r"(.)\1+", r"\1", s)   # çift harfler teke: cherry -> chery
+    s = re.sub(r"y\b", "i", s)        # kelime sonundaki y: cheri
+    return s
 
 def build_catalog(counts: Counter) -> list[dict]:
     cats = CATS
@@ -357,6 +369,39 @@ def main():
     if not per_recipe:
         raise SystemExit("Hiç tarif yok. Önce scrape_recipes.py'yi çalıştır.")
     first = Counter(n for names, _ in per_recipe.values() for n in names)
+
+
+    # 1b. tur: okunuşu aynı adları birleştir, daha çok tarifte geçen yazılış kalır
+    # ("cherry domates" + "çeri domates" -> "çeri domates"). Elle ALIASES gerekmez.
+    groups: dict[str, list[str]] = {}
+    for n in first:
+        groups.setdefault(sound_key(n), []).append(n)
+    merge = {}
+    for variants in groups.values():
+        if len(variants) > 1:
+            keep = max(variants, key=lambda v: (first[v], -len(v)))
+            for v in variants:
+                if v != keep:
+                    merge[v] = keep
+    if merge:
+        for rid, (names, optional) in per_recipe.items():
+            new_names, new_optional = [], set()
+            for n in names:
+                m = merge.get(n, n)
+                if m not in new_names:
+                    new_names.append(m)
+                    if n in optional:
+                        new_optional.add(m)
+                elif n not in optional:
+                    new_optional.discard(m)   # bir yazılışı zorunluysa zorunludur
+            per_recipe[rid] = (new_names, new_optional)
+        first = Counter(n for names, _ in per_recipe.values() for n in names)
+        with open("birlesen_adlar.csv", "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["yazilis", "birlestigi_ad"])
+            for v, keep in sorted(merge.items(), key=lambda x: x[1]):
+                w.writerow([v, keep])
+    print(f"Okunuşu aynı olduğu için birleştirilen ad: {len(merge)} (birlesen_adlar.csv)")
 
     # 2. tur: nadir adların içindeki popüler ürünü bul
     # ("tereyağı parçaları" -> "tereyağı", "erken hasat sızma zeytinyağı" -> "zeytinyağı")
