@@ -544,6 +544,7 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
     page = max(page, 1)
     limit = min(max(limit, 1), 50)
     query = {"title": {"$regex": _search_regex(q), "$options": "i"}} if q.strip() else {}
+    query["allergens"] = {"$exists": True}   # alerjen bilgisi henüz hesaplanmamış tarifler gösterilmez
     total = recipes.count_documents(query)
     docs = (
         recipes.find(query, {"title": 1, "image": 1, "category": 1})
@@ -557,6 +558,43 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
         "total": total,
         "has_more": page * limit < total,
     }
+
+
+ALLERGEN_NAMES = {
+    "gluten": "gluten", "lactose": "laktoz (süt)", "egg": "yumurta", "fish": "balık",
+    "shellfish": "kabuklu deniz ürünü", "peanut": "yer fıstığı", "almond": "badem",
+    "hazelnut": "fındık", "walnut": "ceviz", "sesame": "susam", "soy": "soya",
+}
+
+
+def recipe_warnings(r: dict, user: dict | None, found: dict) -> list[str]:
+    """Tarif kullanıcının alerjenlerine ya da diyetine uymuyorsa uyarı metinleri.
+
+    Tarif yine gösterilir (Tarifler listesi göz atmak için); sadece detayda uyarılır.
+    """
+    if not user:
+        return []
+    user_allergens = set(user.get("allergens") or [])
+    diet = user.get("diet") or "none"
+    if "allergens" not in r:
+        return ["Bu tarifin alerjen bilgisi henüz hesaplanmadı, malzemeleri kendin kontrol et."] \
+            if user_allergens or diet != "none" else []
+
+    def names(pred) -> str:
+        hits = sorted({p["name"] for p in found.values() if pred(p)})
+        return f" ({', '.join(hits)})" if hits else ""
+
+    warnings = []
+    for a in sorted(user_allergens & set(r.get("allergens", []))):
+        warnings.append(f"{ALLERGEN_NAMES.get(a, a).capitalize()} içeriyor"
+                        + names(lambda p, a=a: a in p.get("allergens", [])))
+    if diet == "vegan" and r.get("diet") != "vegan":
+        warnings.append("Vegan değil: hayvansal ürün içeriyor"
+                        + names(lambda p: bool(p.get("animal"))))
+    elif diet == "vegetarian" and r.get("diet") == "none":
+        warnings.append("Vejetaryen değil: et veya balık içeriyor"
+                        + names(lambda p: bool({"meat", "fish"} & set(p.get("animal", [])))))
+    return warnings
 
 
 @app.get("/recipes/{recipe_id}")
@@ -593,6 +631,8 @@ def get_recipe(recipe_id: str, user: dict | None = Depends(optional_user)):
         "ingredients": r.get("raw_ingredients", []),
         "products": matched,
         "instructions": r.get("instructions", []),
+        # Kullanıcının alerjenine/diyetine uymuyorsa detayda gösterilecek uyarılar
+        "warnings": recipe_warnings(r, user, found),
     }
 
 # ---------- Öneri motoru (#11) ----------
@@ -740,7 +780,8 @@ def recommendations(
                 missing_max,
             ]
         },
-        "allergens": {"$nin": user.get("allergens") or []},
+        # alanı olmayan (build_products.py'nin henüz işlemediği) tarif "alerjen yok" sayılmasın
+        "allergens": {"$exists": True, "$nin": user.get("allergens") or []},
         "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
     }
     pair_order: list[str] = []

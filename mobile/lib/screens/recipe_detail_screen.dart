@@ -94,13 +94,13 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       body: r != null
           ? _buildBody(r)
           : _error != null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_error!),
-                    TextButton(onPressed: _load, child: const Text('Tekrar dene')),
-                  ]),
-                )
-              : const Center(child: CircularProgressIndicator()),
+          ? Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(_error!),
+          TextButton(onPressed: _load, child: const Text('Tekrar dene')),
+        ]),
+      )
+          : const Center(child: CircularProgressIndicator()),
     );
   }
 
@@ -108,6 +108,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final products = (r['products'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
     final ingredients = List<String>.from(r['ingredients'] ?? []);
     final steps = List<String>.from(r['instructions'] ?? []);
+    final warnings = List<String>.from(r['warnings'] ?? []);
     // İsteğe bağlı malzemeler eksik sayılmaz
     final missing = products.where((p) => !_isOptional(p) && !_has(p)).length;
 
@@ -125,6 +126,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 if (r['servings'] != null) Chip(label: Text('${r['servings']} kişilik')),
               ]),
               const SizedBox(height: 16),
+
+              // --- Alerjen / diyet uyarısı: tarif gösterilir ama kullanıcı uyarılır ---
+              if (warnings.isNotEmpty) ...[
+                _WarningCard(warnings: warnings),
+                const SizedBox(height: 16),
+              ],
 
               // --- Dolap durumu ---
               _SectionTitle(missing == 0 ? 'Tüm malzemeler dolabında ✓' : '$missing malzeme eksik'),
@@ -193,15 +200,48 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 }
 
+/// Tarif kullanıcının alerjenlerine ya da diyetine uymuyorsa gösterilen kırmızı kutu.
+class _WarningCard extends StatelessWidget {
+  final List<String> warnings;
+  const _WarningCard({required this.warnings});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.red.shade50,
+      border: Border.all(color: Colors.red.shade200),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tercihlerine uymuyor',
+              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade900)),
+          const SizedBox(height: 4),
+          for (final w in warnings)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('•  $w', style: TextStyle(color: Colors.red.shade900)),
+            ),
+        ]),
+      ),
+    ]),
+  );
+}
+
 class _SectionTitle extends StatelessWidget {
   final String text;
   const _SectionTitle(this.text);
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+  );
 }
 
 /// "Tarifin ne kadarını yaptın?": yarım, tam, 1,5 / 2 / 3 katı.
