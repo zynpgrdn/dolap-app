@@ -17,7 +17,7 @@ class RecipesApi {
       Uri.parse('$apiBaseUrl$path'),
       headers: {if (token != null) 'Authorization': 'Bearer $token'},
     ).timeout(_timeout);
-    final data = r.body.isEmpty ? null : jsonDecode(utf8.decode(r.bodyBytes));
+    final data = decodeBody(r);
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
     final detail = data is Map ? data['detail'] : null;
     throw ApiException(detail is String ? detail : 'Bir hata oluştu (hata ${r.statusCode}).');

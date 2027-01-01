@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import math
 import os
 import re
 import secrets
@@ -15,10 +16,12 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
+from typing import Annotated
+
 from bson.errors import InvalidId
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
+from pymongo import MongoClient, ReturnDocument
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
 from chatbot import answer_chat
@@ -45,6 +48,10 @@ DIETS = {"none", "vegetarian", "vegan"}
 db = MongoClient(MONGO_URI, tz_aware=True)[DB_NAME]
 users = db["users"]
 users.create_index("email", unique=True)
+# Hatalı giriş sayacı (H09). Kayıt yoksa da sayılır, böylece kilitlenme
+# "bu e-posta kayıtlı" bilgisini sızdırmaz. 1 gün dokunulmayan kayıt silinir.
+login_attempts = db["login_attempts"]
+login_attempts.create_index("last_at", expireAfterSeconds=24 * 3600)
 products = db["products"]
 
 app = FastAPI(title="DolApp API")
@@ -56,7 +63,7 @@ app = FastAPI(title="DolApp API")
 _FIELD_NAMES = {
     "first_name": "Ad", "last_name": "Soyad", "email": "E-posta", "password": "Şifre",
     "code": "Kod", "quantity": "Miktar", "amount": "Miktar", "portion": "Porsiyon",
-    "message": "Mesaj",
+    "message": "Mesaj", "new_password": "Yeni şifre",
 }
 
 
@@ -109,18 +116,27 @@ PASSWORD_TOO_LONG = ("Şifre çok uzun. Daha kısa bir şifre seç "
                      "(ş, ğ, ü gibi harfler iki karakter sayılır).")
 
 
+# Baştaki/sondaki boşluklar silinir, sonra uzunluğa bakılır: "   " -> "Ad boş olamaz." (H07)
+# Şifreye uygulanmaz, şifredeki boşluklar şifrenin parçasıdır.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+def check_password_bytes(v: str) -> str:
+    if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(PASSWORD_TOO_LONG)
+    return v
+
+
 class RegisterRequest(BaseModel):
-    first_name: str = Field(min_length=1, max_length=50)
-    last_name: str = Field(min_length=1, max_length=50)
+    first_name: Name
+    last_name: Name
     email: EmailStr
     password: str = Field(min_length=6, max_length=64)
 
     @field_validator("password")
     @classmethod
     def password_fits_bcrypt(cls, v: str) -> str:
-        if len(v.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError(PASSWORD_TOO_LONG)
-        return v
+        return check_password_bytes(v)
 
 
 class LoginRequest(BaseModel):
@@ -130,6 +146,21 @@ class LoginRequest(BaseModel):
 
 class VerifyRequest(BaseModel):
     code: str = Field(min_length=6, max_length=6)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+    new_password: str = Field(min_length=6, max_length=64)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_fits_bcrypt(cls, v: str) -> str:
+        return check_password_bytes(v)
 
 
 class PreferencesRequest(BaseModel):
@@ -200,17 +231,18 @@ def new_verification() -> tuple[str, dict]:
     }
 
 
-def send_verification_email(to: str, first_name: str, code: str) -> None:
+def send_code_email(to: str, first_name: str, code: str, *, subject: str,
+                    purpose: str, dev_label: str) -> None:
     if not SMTP_USER or not SMTP_PASSWORD:
-        print(f"[GELİŞTİRME] {to} için doğrulama kodu: {code}")
+        print(f"[GELİŞTİRME] {to} için {dev_label}: {code}")
         return
     msg = EmailMessage()
-    msg["Subject"] = "DolApp - E-posta doğrulama kodun"
+    msg["Subject"] = subject
     msg["From"] = f"DolApp <{SMTP_USER}>"
     msg["To"] = to
     msg.set_content(
         f"Merhaba {first_name},\n\n"
-        f"DolApp hesabını doğrulamak için kodun: {code}\n\n"
+        f"{purpose} kodun: {code}\n\n"
         f"Kod {CODE_EXPIRE_MINUTES} dakika geçerlidir.\n"
         "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin."
     )
@@ -219,7 +251,21 @@ def send_verification_email(to: str, first_name: str, code: str) -> None:
             smtp.login(SMTP_USER, SMTP_PASSWORD)
             smtp.send_message(msg)
     except Exception as e:
-        print(f"[HATA] Doğrulama e-postası gönderilemedi ({to}): {e}")
+        print(f"[HATA] {subject} e-postası gönderilemedi ({to}): {e}")
+
+
+def send_verification_email(to: str, first_name: str, code: str) -> None:
+    send_code_email(to, first_name, code,
+                    subject="DolApp - E-posta doğrulama kodun",
+                    purpose="DolApp hesabını doğrulamak için",
+                    dev_label="doğrulama kodu")
+
+
+def send_reset_email(to: str, first_name: str, code: str) -> None:
+    send_code_email(to, first_name, code,
+                    subject="DolApp - Şifre sıfırlama kodun",
+                    purpose="DolApp şifreni sıfırlamak için",
+                    dev_label="şifre sıfırlama kodu")
 
 
 # ---------- Uç noktalar ----------
@@ -247,21 +293,119 @@ def register(body: RegisterRequest, background: BackgroundTasks):
         "preferences_completed": False,
         "created_at": datetime.now(timezone.utc),
     }
-    result = users.insert_one(user)
+    try:
+        result = users.insert_one(user)
+    except DuplicateKeyError:
+        # Aynı e-postayla iki istek tam aynı anda geldiyse ikincisi buraya düşer (H11)
+        raise HTTPException(status_code=409, detail="Bu e-posta ile kayıtlı bir hesap zaten var.")
     user["_id"] = result.inserted_id
     background.add_task(send_verification_email, email, user["first_name"], code)
     return {"token": create_token(str(result.inserted_id)), "user": user_to_json(user)}
 
 
+# ---------- Hatalı giriş sınırı (H09) ----------
+MAX_LOGIN_FAILS = 5        # bu kadar yanlış şifreden sonra...
+LOGIN_LOCK_MINUTES = 5     # ...e-posta bu kadar dakika kilitlenir
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def check_login_lock(email: str) -> None:
+    """Kilitliyse 429: "Çok fazla hatalı deneme. 4 dakika sonra tekrar dene." """
+    doc = login_attempts.find_one({"_id": email})
+    locked_until = doc and doc.get("locked_until")
+    if not locked_until:
+        return
+    left = (_utc(locked_until) - datetime.now(timezone.utc)).total_seconds()
+    if left > 0:
+        minutes = max(1, math.ceil(left / 60))
+        raise HTTPException(status_code=429,
+                            detail=f"Çok fazla hatalı deneme. {minutes} dakika sonra tekrar dene.")
+
+
+def record_login_fail(email: str) -> None:
+    """Hatayı sayar; sınıra ulaşıldıysa kilitler ve hemen 429 döner."""
+    now = datetime.now(timezone.utc)
+    doc = login_attempts.find_one_and_update(
+        {"_id": email},
+        {"$inc": {"fails": 1}, "$set": {"last_at": now}},
+        upsert=True, return_document=ReturnDocument.AFTER,
+    )
+    if doc["fails"] >= MAX_LOGIN_FAILS:
+        login_attempts.update_one({"_id": email}, {"$set": {
+            "fails": 0, "locked_until": now + timedelta(minutes=LOGIN_LOCK_MINUTES)}})
+        raise HTTPException(status_code=429, detail=(
+            f"Çok fazla hatalı deneme. {LOGIN_LOCK_MINUTES} dakika sonra tekrar dene."))
+
+
+def clear_login_fails(email: str) -> None:
+    login_attempts.delete_one({"_id": email})
+
+
 @app.post("/login")
 def login(body: LoginRequest):
+    email = body.email.lower()
+    check_login_lock(email)      # kilitliyken doğru şifre de kabul edilmez
     # 72 bayttan uzun şifre hiçbir hesabın şifresi olamaz; bcrypt'e sormadan
     # aynı mesajı dön, yoksa bcrypt hata verip sunucu 500 dönüyordu (H06).
-    if len(body.password.encode("utf-8")) > MAX_PASSWORD_BYTES:
-        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
-    user = users.find_one({"email": body.email.lower()})
+    too_long = len(body.password.encode("utf-8")) > MAX_PASSWORD_BYTES
+    user = None if too_long else users.find_one({"email": email})
     if not user or not bcrypt.checkpw(body.password.encode(), user["password_hash"].encode()):
+        record_login_fail(email)
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
+    clear_login_fails(email)
+    return {"token": create_token(str(user["_id"])), "user": user_to_json(user)}
+
+
+# ---------- Şifremi unuttum (E01) ----------
+# E-posta doğrulamadaki kod sistemi (new_verification, hash_code) aynen kullanılır.
+# Kod kullanıcının "password_reset" alanında tutulur.
+
+FORGOT_MESSAGE = "Bu e-posta kayıtlıysa şifre sıfırlama kodu gönderildi."
+
+
+@app.post("/forgot-password")
+def forgot_password(body: ForgotPasswordRequest, background: BackgroundTasks):
+    """Kayıtlı olsun olmasın aynı cevap: hangi e-postanın kayıtlı olduğu buradan anlaşılmaz."""
+    user = users.find_one({"email": body.email.lower()})
+    if user:
+        r = user.get("password_reset")
+        too_soon = r and (datetime.now(timezone.utc) - _utc(r["last_sent_at"])
+                          ).total_seconds() < RESEND_WAIT_SECONDS
+        if not too_soon:     # 60 saniyede bir kod gönderilir (uygulama da geri sayar)
+            code, reset = new_verification()
+            users.update_one({"_id": user["_id"]}, {"$set": {"password_reset": reset}})
+            background.add_task(send_reset_email, user["email"], user["first_name"], code)
+    return {"message": FORGOT_MESSAGE}
+
+
+@app.post("/reset-password")
+def reset_password(body: ResetPasswordRequest):
+    email = body.email.lower()
+    user = users.find_one({"email": email})
+    r = user.get("password_reset") if user else None
+    if not r:
+        raise HTTPException(status_code=400, detail="Kod hatalı ya da süresi dolmuş. Yeni kod iste.")
+    if r["attempts"] >= MAX_CODE_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="Çok fazla hatalı deneme. Yeni kod iste.")
+    if datetime.now(timezone.utc) > _utc(r["expires_at"]):
+        raise HTTPException(status_code=400, detail="Kodun süresi doldu. Yeni kod iste.")
+    if not hmac.compare_digest(hash_code(body.code), r["code_hash"]):
+        users.update_one({"_id": user["_id"]}, {"$inc": {"password_reset.attempts": 1}})
+        left = MAX_CODE_ATTEMPTS - r["attempts"] - 1
+        raise HTTPException(status_code=400, detail=f"Kod hatalı. Kalan deneme hakkı: {left}")
+    users.update_one({"_id": user["_id"]}, {
+        "$set": {
+            "password_hash": bcrypt.hashpw(body.new_password.encode(), bcrypt.gensalt()).decode(),
+            # Kodu e-postasından aldığı için adresin ona ait olduğu da kanıtlandı
+            "email_verified": True,
+        },
+        "$unset": {"password_reset": "", "verification": ""},
+    })
+    clear_login_fails(email)     # H09 kilidi varsa kalksın
+    user = users.find_one({"_id": user["_id"]})
     return {"token": create_token(str(user["_id"])), "user": user_to_json(user)}
 
 
@@ -328,6 +472,23 @@ def update_preferences(body: PreferencesRequest, user: dict = Depends(current_us
     return user_to_json(users.find_one({"_id": user["_id"]}))
 
 
+class DeleteAccountRequest(BaseModel):
+    password: str
+
+
+@app.post("/me/delete")
+def delete_account(body: DeleteAccountRequest, user: dict = Depends(current_user)):
+    """Hesabı ve dolabındaki bütün ürünleri kalıcı olarak siler (E02). Şifre tekrar sorulur."""
+    password = body.password.encode()
+    if len(password) > MAX_PASSWORD_BYTES or not bcrypt.checkpw(password, user["password_hash"].encode()):
+        # 401 değil 400: 401 uygulamada "oturum bitti" anlamına gelir
+        raise HTTPException(status_code=400, detail="Şifre hatalı.")
+    pantry.delete_many({"user_id": user["_id"]})
+    users.delete_one({"_id": user["_id"]})
+    clear_login_fails(user["email"])
+    return {"message": "Hesabın silindi."}
+
+
 @app.get("/catalog")
 def catalog():
     docs = list(products.find({}, {"search_terms": 0}))
@@ -387,10 +548,22 @@ class PantryQuantityRequest(BaseModel):
     unit: str
 
 
+# Birime göre en fazla miktar (F09). Uygulamadaki pantry_api.dart → kMaxAmount ile aynı.
+MAX_QUANTITY = {"adet": 500, "paket": 500, "g": 50000, "kg": 50, "ml": 50000, "l": 50}
+
+
 def check_unit(unit: str) -> str:
     if unit not in UNITS:
         raise HTTPException(status_code=400, detail="Geçersiz birim. Seçenekler: " + ", ".join(UNITS.values()))
     return unit
+
+
+def check_quantity(quantity: float, unit: str) -> None:
+    """Ör. 800 adet ya da 60 kg: "En fazla 500 adet girebilirsin." (422)"""
+    limit = MAX_QUANTITY.get(unit)
+    if limit is not None and quantity > limit:
+        raise HTTPException(status_code=422,
+                            detail=f"En fazla {limit:g} {UNITS[unit]} girebilirsin.")
 
 
 def quantity_text(quantity: float, unit: str) -> str:
@@ -480,6 +653,7 @@ def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Alış tarihi ileri bir tarih olamaz.")
 
     unit = check_unit(body.unit)
+    check_quantity(body.quantity, unit)
     frozen = body.frozen
     if frozen and product["category"] not in FREEZABLE_CATEGORIES:
         raise HTTPException(status_code=400, detail="Bu ürün dondurucuya eklenemez.")
@@ -564,7 +738,9 @@ def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_
 def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(current_user)):
     """Elde kalan miktarı düzeltir (ör. "1 kg aldım, yarısı kaldı" -> 500 g)."""
     item = find_own_item(item_id, user)
-    update = {"quantity": body.quantity, "unit": check_unit(body.unit)}
+    unit = check_unit(body.unit)
+    check_quantity(body.quantity, unit)
+    update = {"quantity": body.quantity, "unit": unit}
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     product = products.find_one({"_id": item["product_id"]})
@@ -787,7 +963,9 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
                    key=len, reverse=True)
     amounts = recipe_amounts(r, known)
     parents = _parents()
-    items = user_pantry(user)           # SKT'si en yakın önce, bitenler hariç
+    # SKT'si en yakın önce, bitenler hariç. Süresi geçmişler atlanır (H14): bozuk üründen
+    # düşülmez, taze olan kullanılır. Öneriler de onları "elde yok" sayıyor (_owned).
+    items = [i for i in user_pantry(user) if not i["expired"]]
 
     def need_in(item: dict, pid: str) -> float | None:
         """Tarifin bu ürün için istediği miktar, dolap kaydının kendi biriminde."""
@@ -949,7 +1127,8 @@ def recommendations(
 # ---------- Asistan (#14) ----------
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=500)
+    # "   " -> "Mesaj boş olamaz." ve yapay zekâya hiç gitmez (H20)
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 @app.post("/chat")

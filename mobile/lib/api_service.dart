@@ -14,7 +14,15 @@ class ApiException implements Exception {
 
 String errorMessage(Object e) =>
     e is ApiException ? e.message : 'Sunucuya bağlanılamadı. Backend çalışıyor mu?';
-
+/// Cevabı okur. Sunucu çökerse cevap JSON olmaz; bunu bağlantı hatasından ayırır.
+dynamic decodeBody(http.Response r) {
+  if (r.body.isEmpty) return null;
+  try {
+    return jsonDecode(utf8.decode(r.bodyBytes));
+  } on FormatException {
+    throw ApiException('Sunucuda bir hata oluştu, biraz sonra tekrar dene.');
+  }
+}
 class ApiService {
   static const _storage = FlutterSecureStorage();
   static const _tokenKey = 'token';
@@ -25,7 +33,7 @@ class ApiService {
   static Future<void> logout() => _storage.delete(key: _tokenKey);
 
   static Map<String, dynamic> _parse(http.Response r) {
-    final body = r.body.isEmpty ? {} : jsonDecode(utf8.decode(r.bodyBytes));
+    final body = decodeBody(r) ?? {};
     if (r.statusCode >= 200 && r.statusCode < 300) {
       return Map<String, dynamic>.from(body as Map);
     }
@@ -74,6 +82,28 @@ class ApiService {
     return Map<String, dynamic>.from(data['user']);
   }
 
+  /// Şifremi unuttum (E01): e-postaya 6 haneli kod gönderir.
+  /// Kayıtlı olmasa da aynı mesaj döner.
+  static Future<String> forgotPassword(String email) async {
+    final data = _parse(await _post('/forgot-password', {'email': email}));
+    return data['message'] as String;
+  }
+
+  /// Kod doğruysa şifreyi değiştirir ve kullanıcıyı giriş yapmış sayar.
+  static Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final data = _parse(await _post('/reset-password', {
+      'email': email,
+      'code': code,
+      'new_password': newPassword,
+    }));
+    await _saveToken(data['token']);
+    return Map<String, dynamic>.from(data['user']);
+  }
+
   /// Kayıtlı token varsa kullanıcıyı döndürür, yoksa ya da geçersizse null.
   static Future<Map<String, dynamic>?> me() async {
     final token = await readToken();
@@ -99,7 +129,18 @@ class ApiService {
         .timeout(_timeout);
     return _parse(r);
   }
-
+  /// Hesabı ve dolabı kalıcı siler (E02). Şifre yanlışsa ApiException fırlatır.
+  static Future<void> deleteAccount(String password) async {
+    final r = await http
+        .post(
+      Uri.parse('$apiBaseUrl/me/delete'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'password': password}),
+    )
+        .timeout(_timeout);
+    _parse(r);
+    await logout();
+  }
   static Future<String> resendCode() async {
     final r = await http
         .post(Uri.parse('$apiBaseUrl/resend-code'), headers: await _authHeaders())

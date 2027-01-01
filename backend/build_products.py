@@ -13,7 +13,7 @@ import re
 from collections import Counter
 
 from dotenv import load_dotenv
-from pymongo import MongoClient, UpdateOne
+from pymongo import MongoClient, ReplaceOne, UpdateOne
 
 from text_utils import (ALIASES, ingredient_names, is_optional, resolve, section_header,
                         slugify, tr_lower)
@@ -120,12 +120,12 @@ ALLERGEN_KEYWORDS = {
                "tarhana", "lotus kreması", "spagetti", "noodle", "mantı", "yarma", "petibör",
                "kedi dili", "lazanya", "penne", "fettuccine", "tagliatelle", "ravioli", "tortellini",
                "yufka", "milföy", "ekmek", "lavaş", "pide", "simit", "kraker", "gofret", "bazlama",
-               "tortilla", "kruton", "grissini"],
+               "tortilla", "kruton", "grissini", "dövme", "kemalpaşa", "siyez", "firik", "frik"],
     "lactose": ["süt", "peynir", "peyniri", "kaymak", "krema", "tereyağı", "yoğurt", "krem şanti",
                 "dondurma", "nutella", "tarhana", "sütlü", "kefir", "puding", "labne", "lor", "çökelek",
                 "ayran", "beşamel", "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan",
-                "beyaz çikolata"],
-    "egg": ["yumurta", "mayonez", "kedi dili"],
+                "beyaz çikolata", "kemalpaşa"],
+    "egg": ["yumurta", "mayonez", "kedi dili", "kemalpaşa"],
     "shellfish": ["karides", "midye", "kalamar", "ahtapot", "yengeç"],
     "peanut": ["yer fıstığı", "fıstık ezmesi"],
     "almond": ["badem"],
@@ -135,15 +135,17 @@ ALLERGEN_KEYWORDS = {
     "soy": ["soya"],
 }
 ANIMAL_KEYWORDS = {
-    "egg": ["yumurta", "mayonez", "kedi dili"],
+    "egg": ["yumurta", "mayonez", "kedi dili", "kemalpaşa"],
     "honey": ["bal"],
     "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak", "dondurma", "nutella",
               "tarhana", "krem şanti", "sütlü", "kefir", "puding", "labne", "lor", "çökelek", "ayran", "beşamel",
-              "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata"],
+              "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata", "kemalpaşa"],
     # Kategorisi et/balık olmayan bileşik adlar için ("tavuk bulyon" -> Sos & Salça kategorisinde)
     "meat": ["jelatin", "et suyu", "tavuk suyu", "kemik suyu", "tavuk", "piliç", "hindi", "et",
              "dana", "kuzu", "kıyma", "sucuk", "salam", "sosis", "pastırma", "jambon", "bacon",
-             "kavurma", "ciğer", "et bulyon", "tavuk bulyon", "mantı"],
+             "kavurma", "ciğer", "et bulyon", "tavuk bulyon", "mantı",
+             # tek başına "bulyon" çoğunlukla et/tavuk bulyonudur; sebze bulyonu aşağıda istisna
+             "bulyon"],
     "fish": ["balık", "yengeç", "karides", "midye", "kalamar", "ahtapot", "ançüez", "hamsi",
              "ton balığı", "somon", "havyar", "istiridye", "surimi", "lakerda"],
 }
@@ -159,7 +161,8 @@ NOT_ALLERGEN = {
     "walnut": ["hindistan cevizi"],
     "peanut": ["çam fıstığı", "antep fıstığı"],
     "honey": ["bal kabağı"],
-    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel"],
+    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel",
+             "sebze bulyon", "mantar bulyon"],
 }
 
 # Ürüne özel gün / saklama (kategorinin varsayılanını ezer)
@@ -181,6 +184,8 @@ OVERRIDES = {
 }
 # Ürün olmasını istemediğiniz adlar (rapora bakıp ekleyin)
 IGNORE = {
+    # Haşlama suyu ürün değil, makarnayı haşlarken zaten oluşur
+    "makarnanın suyu", "makarna suyu", "makarnanın haşlama suyu", "makarnanın haşlama suyundan",
     # #15 görsel raporunda bulunan çöp adlar
     "aldı", "alternatif olarak", "alır", "ama", "arası su", "arası un", "ayarına göre değişir", "ayırdığımız yumurta sarısı", "bardaktan", "beklemiş", "bende yoktu", "beyaz kısmı", "beyaz kısımları", "beyazı dışına", "beyazı", "beyazı hamura", "beyazı içine", "birlikte", "cm", "de", "dilerseniz", "dilimler halinde kesilmiş", "dörde bölünmüş", "dı", "en son", "ergen", "eritin", "evde hangisi varsa", "fark etmez", "farketmez", "gece önce", "geceden suda bekletelim", "gelirse", "göce", "hali", "hangisini tercih ederseniz", "haşlama suyuna", "haşlanıp tiftiklenmiş", "kabuksuz", "kabuğunun", "kalan sos", "karıştır", "karışımı", "kağıt", "kemikli", "kemiksiz", "kesilmiş", "kişilik", "kısımla", "limonun", "lık", "malatya deyişiyle adı samut", "net", "nin sarısı", "not", "olması şart", "ortadan", "parçalı", "rendelenip", "rendenin tarafıyla", "reçeli", "robottan geçirilmiş", "robottan", "rondoda", "saat", "sarımsaklı", "sarısı içine akı dışına", "sb", "sekilde", "soğanın yarısı", "suda bekletilmiş", "sulu yerinden", "tavuğu haşlarken", "tekli paketlerden", "toz haline getirilmiş", "tuzlu", "tülbent", "un aldı", "un dikkatli", "un kullanın", "un yinede", "unun kalitesine", "vs", "yapın", "yarı yarıya", "yarısı", "yarısını esmer", "yağ", "yerine", "yeşil kısımları", "yinede", "yk", "yoksa yerine", "çeşit", "çekirdeği alınmış", "çıktı", "üzerinde yazan", "üzerini", "ikisinin karışımı", "ila", "ilave edin", "inin sarısı üstüne", "instant", "ise", "içinde ufalayarak harca", "içindeki", "şart degil", "çubuk", "çilekli", "fıstıklı", "orman meyveli", "bardağı", "bardağım", "buzdolabından", "domatesin", "hamurun", "her kavanoza", "kulanın", "sapları", "sapı", "sarı üstüne", "sarısı içine", "servis esnasında", "suda açılmış", "susuz yerinden", "sıfır kapak", "yaprakları", "yaprakları dahil", "şekilde koyun", "yemek tabağı", "ay", "cam", "dakika", "damla", "dikdörtgen", "halka", "katı", "keskin", "kızıl", "mor", "pembe", "pipet", "sahne", "suda", "yapraklı", "çeşni", "çiçek", "boyun", "göbek", "rende", "mayana", "tuzlu suda", "kırmızı toz", "ndan şeker", "su un", "su şeker", "su su", "su süt", "türk su", "un ben", "un siz", "l su", "l yumurta", "kurusu", "kurutulmuş", "ayıralım", "ayırıyoruz", "doğrayalım", "ekleyeceğiz", "ekliyoruz", "koyalım", "dilimliyoruz", "kullandığım", "kullanıldı", "yoğururken", "çay kaşığının ucuyla", "wasa", "düğü", "başladığımız tavuğun suyu", "teremyağ gurme", "tuzsuz etimek", "varsa cajun", "hindi füme", "pasta tabanı", "parmak su", "parmak un", "parmak toz şeker", "hafif su", "miktar su", "yarı su", "çok su", "çok tuz", "azıcık tuz", "cimdik tuz", "karabiber tuz", "tuz karabiber", "tuz karabiber pul biber", "kaşığı tuz", "çay karabiber", "çok karabiber", "çok kimyon", "daha şeker", "eksik un", "eksik şeker", "eksik toz şeker", "eksik sıvı yağ", "bol su", "bolca su", "kıvamına göre un", "su bardağının", "çay bardağının yarısı su",
     "acı istiyorsanız acı kulanın", "acı tatlı", "acı tatlı karışık", "acısız",
@@ -282,7 +287,31 @@ def sound_key(name: str) -> str:
     s = re.sub(r"y\b", "i", s)        # kelime sonundaki y: cheri
     return s
 
-def build_catalog(counts: Counter) -> list[dict]:
+
+_POSSESSIVE = ("sı", "si", "su", "sü", "ı", "i", "u", "ü")
+_SOFTENED = {"ğ": "k", "b": "p", "c": "ç", "d": "t"}   # kabağı -> kabak, kabuğu -> kabuk
+
+
+def without_possessive(name: str) -> list[str]:
+    """Son kelimedeki iyelik ekini atıp olası kök adları verir.
+
+    "çeri domatesi" -> [..., "çeri domates"], "biber salçası" -> ["biber salça", ...],
+    "portakal kabuğu" -> [..., "portakal kabuk"]. Hangisinin gerçekten ürün olduğuna
+    çağıran karar verir (sadece var olan bir adla birleştirilir).
+    """
+    head, _, last = name.rpartition(" ")
+    out = []
+    for suf in _POSSESSIVE:
+        if last.endswith(suf) and len(last) - len(suf) >= 2:
+            base = last[: -len(suf)]
+            for b in (base, base[:-1] + _SOFTENED[base[-1]]) if base[-1] in _SOFTENED else (base,):
+                out.append(f"{head} {b}" if head else b)
+    return out
+
+def build_catalog(counts: Counter, merged_of: dict | None = None) -> list[dict]:
+    """merged_of: ürün adı -> ona birleştirilen yazılışlar ("çeri domates" -> ["cherry domates",
+    "çeri domatesi"]). Bunlar arama terimi olur, asistan ve katalog araması da bulur."""
+    merged_of = merged_of or {}
     cats = CATS
     docs = []
     for id_, name, parent, emoji, order, storage, days, allergens, animal in CATEGORIES:
@@ -328,8 +357,9 @@ def build_catalog(counts: Counter) -> list[dict]:
             "allergens": allergens,
             "animal": animal,
             "always_available": cat_id == "basics",
-            "synonyms": aliases_of.get(name, []) + entry["variants"],
-            "search_terms": [name, *aliases_of.get(name, []), *entry["variants"]],
+            "synonyms": aliases_of.get(name, []) + entry["variants"] + merged_of.get(name, []),
+            "search_terms": [name, *aliases_of.get(name, []), *entry["variants"],
+                             *merged_of.get(name, [])],
             "recipe_count": count,
             "featured": count >= FEATURED_MIN,
         }
@@ -383,6 +413,25 @@ def main():
             for v in variants:
                 if v != keep:
                     merge[v] = keep
+    # Ekli ve eksiz yazılış birleşir: "çeri domatesi" + "çeri domates", "kırmızı biberi" +
+    # "kırmızı biber". Daha çok tarifte geçen kalır ("biber salçası" kalır, "biber salça" ona bağlanır).
+    # Sadece iki yazılış da tariflerde geçiyorsa birleştirilir.
+    total = Counter()
+    for n, c in first.items():
+        total[merge.get(n, n)] += c
+    suffix_merge = {}
+    for n in total:
+        base = next((b for b in without_possessive(n) if b in total and b not in IGNORE), None)
+        if base:
+            loser, winner = (base, n) if total[n] > total[base] else (n, base)
+            suffix_merge[loser] = winner
+    for n in first:
+        target, seen = merge.get(n, n), set()
+        while target in suffix_merge and target not in seen:   # zincir
+            seen.add(target)
+            target = suffix_merge[target]
+        if target != n:
+            merge[n] = target
     if merge:
         for rid, (names, optional) in per_recipe.items():
             new_names, new_optional = [], set()
@@ -423,9 +472,17 @@ def main():
         counts.update(resolved)
         resolved_by_recipe[rid] = (resolved, resolved_optional)
 
-    docs = build_catalog(counts)
-    products.delete_many({})
-    products.insert_many(docs)
+    merged_of = {}
+    for v, keep in merge.items():
+        merged_of.setdefault(keep, []).append(v)
+    docs = build_catalog(counts, merged_of)
+    # Önce silip sonra yazmak yerine: yeni ürünler üzerine yazılır (yoksa eklenir),
+    # eskiler ancak hepsi yazıldıktan sonra silinir. Arada bağlantı koparsa katalog
+    # boş kalmaz; eski ve yeni ürünler karışık durur, betik tekrar çalışınca düzelir.
+    products.bulk_write([ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in docs], ordered=False)
+    removed = products.delete_many({"_id": {"$nin": [d["_id"] for d in docs]}}).deleted_count
+    if removed:
+        print(f"Artık kullanılmayan {removed} ürün silindi.")
     products.create_index("parent")
     products.create_index("search_terms")
 
