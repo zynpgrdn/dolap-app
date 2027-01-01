@@ -58,7 +58,11 @@ CATEGORY_KEYWORDS = {
     "cheese": ["peynir", "peyniri", "kaşar", "lor", "mozzarella", "parmesan", "cheddar", "labne",
                "mascarpone", "quark", "çökelek", "philadelphia", "frischkäse", "ricotta",
                "creme fraîche", "schmand"],
-    "dairy": ["süt", "yoğurt", "tereyağı", "krema", "kaymak", "ayran", "süt tozu", "süzme yoğurt"],
+    "dairy": ["süt", "yoğurt", "tereyağı", "krema", "kaymak", "ayran", "süt tozu", "süzme yoğurt",
+              "kefir"],
+    # Bitki sütleri süt ürünü değil (laktoz/hayvansal sayılmasın). Uzun eşleşme "süt"ü yener.
+    "other": ["badem sütü", "soya sütü", "yulaf sütü", "pirinç sütü", "hindistan cevizi sütü",
+              "fındık sütü"],
     "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve",
                   "nutella", "lotus kreması", "marmelat", "nescafe", "espresso", "granola"],
     "greens": ["maydanoz", "dereotu", "roka", "marul", "nane", "taze nane", "yeşil soğan",
@@ -109,10 +113,15 @@ CATEGORY_KEYWORDS = {
 ALLERGEN_KEYWORDS = {
     "gluten": ["un", "buğday", "bulgur", "makarna", "şehriye", "irmik", "erişte", "yulaf",
                "galeta", "bisküvi", "kuskus", "arpa", "çavdar", "soya sosu", "kadayıf", "kek",
-               "tarhana", "lotus kreması"],
+               "tarhana", "lotus kreması", "spagetti", "noodle", "mantı", "yarma", "petibör",
+               "kedi dili", "lazanya", "penne", "fettuccine", "tagliatelle", "ravioli", "tortellini",
+               "yufka", "milföy", "ekmek", "lavaş", "pide", "simit", "kraker", "gofret", "bazlama",
+               "tortilla", "kruton", "grissini"],
     "lactose": ["süt", "peynir", "peyniri", "kaymak", "krema", "tereyağı", "yoğurt", "krem şanti",
-                "dondurma", "nutella", "tarhana"],
-    "egg": ["yumurta", "mayonez"],
+                "dondurma", "nutella", "tarhana", "sütlü", "kefir", "puding", "labne", "lor", "çökelek",
+                "ayran", "beşamel", "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan",
+                "beyaz çikolata"],
+    "egg": ["yumurta", "mayonez", "kedi dili"],
     "shellfish": ["karides", "midye", "kalamar", "ahtapot", "yengeç"],
     "peanut": ["yer fıstığı", "fıstık ezmesi"],
     "almond": ["badem"],
@@ -122,16 +131,26 @@ ALLERGEN_KEYWORDS = {
     "soy": ["soya"],
 }
 ANIMAL_KEYWORDS = {
-    "egg": ["yumurta", "mayonez"],
+    "egg": ["yumurta", "mayonez", "kedi dili"],
     "honey": ["bal"],
     "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak", "dondurma", "nutella",
-              "tarhana"],
+              "tarhana", "sütlü", "kefir", "puding", "labne", "lor", "çökelek", "ayran", "beşamel",
+              "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata"],
     "meat": ["jelatin", "et suyu", "tavuk suyu"],
 }
-# Bu ifadeler alerjen/hayvansal aramasından önce addan silinir (yanlış eşleşmeyi önler)
-NOT_ALLERGEN = ["mısır unu", "pirinç unu", "nohut unu", "hindistan cevizi", "bal kabağı",
-                "hindistan cevizi sütü", "badem sütü", "soya sütü", "çam fıstığı",
-                "antep fıstığı", "kabak çekirdeği", "yulaf sütü", "pirinç sütü"]
+# Bu ifadeler sadece yanındaki etiket aranırken addan silinir (yanlış eşleşmeyi önler).
+# Örn. "badem sütü" laktoz/süt ürünü değildir ama badem alerjeni taşır.
+_PLANT_MILKS = ["hindistan cevizi sütü", "badem sütü", "soya sütü", "yulaf sütü", "pirinç sütü",
+                "fındık sütü"]
+NOT_ALLERGEN = {
+    "gluten": ["mısır unu", "pirinç unu", "nohut unu", "karabuğday unu", "hindistan cevizi unu",
+               "badem unu", "fındık unu"],
+    "lactose": _PLANT_MILKS + ["hindistan cevizi kreması", "hindistan cevizi yoğurdu"],
+    "dairy": _PLANT_MILKS + ["hindistan cevizi kreması", "hindistan cevizi yoğurdu"],
+    "walnut": ["hindistan cevizi"],
+    "peanut": ["çam fıstığı", "antep fıstığı"],
+    "honey": ["bal kabağı"],
+}
 
 # Ürüne özel gün / saklama (kategorinin varsayılanını ezer)
 OVERRIDES = {
@@ -210,10 +229,14 @@ def find_category(name: str) -> str:
 
 
 def find_tags(name: str, table: dict) -> set:
-    clean = name
-    for phrase in NOT_ALLERGEN:
-        clean = clean.replace(phrase, " ")
-    return {tag for tag, kws in table.items() if any(_has(clean, kw) for kw in kws)}
+    tags = set()
+    for tag, kws in table.items():
+        clean = name
+        for phrase in NOT_ALLERGEN.get(tag, []):
+            clean = clean.replace(phrase, " ")
+        if any(_has(clean, kw) for kw in kws):
+            tags.add(tag)
+    return tags
 
 
 CATS = {c[0]: c for c in CATEGORIES}
