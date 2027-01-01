@@ -120,12 +120,12 @@ ALLERGEN_KEYWORDS = {
                "tarhana", "lotus kreması", "spagetti", "noodle", "mantı", "yarma", "petibör",
                "kedi dili", "lazanya", "penne", "fettuccine", "tagliatelle", "ravioli", "tortellini",
                "yufka", "milföy", "ekmek", "lavaş", "pide", "simit", "kraker", "gofret", "bazlama",
-               "tortilla", "kruton", "grissini"],
+               "tortilla", "kruton", "grissini", "dövme", "kemalpaşa", "siyez", "firik", "frik"],
     "lactose": ["süt", "peynir", "peyniri", "kaymak", "krema", "tereyağı", "yoğurt", "krem şanti",
                 "dondurma", "nutella", "tarhana", "sütlü", "kefir", "puding", "labne", "lor", "çökelek",
                 "ayran", "beşamel", "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan",
-                "beyaz çikolata"],
-    "egg": ["yumurta", "mayonez", "kedi dili"],
+                "beyaz çikolata", "kemalpaşa"],
+    "egg": ["yumurta", "mayonez", "kedi dili", "kemalpaşa"],
     "shellfish": ["karides", "midye", "kalamar", "ahtapot", "yengeç"],
     "peanut": ["yer fıstığı", "fıstık ezmesi"],
     "almond": ["badem"],
@@ -135,15 +135,17 @@ ALLERGEN_KEYWORDS = {
     "soy": ["soya"],
 }
 ANIMAL_KEYWORDS = {
-    "egg": ["yumurta", "mayonez", "kedi dili"],
+    "egg": ["yumurta", "mayonez", "kedi dili", "kemalpaşa"],
     "honey": ["bal"],
     "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak", "dondurma", "nutella",
               "tarhana", "krem şanti", "sütlü", "kefir", "puding", "labne", "lor", "çökelek", "ayran", "beşamel",
-              "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata"],
+              "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata", "kemalpaşa"],
     # Kategorisi et/balık olmayan bileşik adlar için ("tavuk bulyon" -> Sos & Salça kategorisinde)
     "meat": ["jelatin", "et suyu", "tavuk suyu", "kemik suyu", "tavuk", "piliç", "hindi", "et",
              "dana", "kuzu", "kıyma", "sucuk", "salam", "sosis", "pastırma", "jambon", "bacon",
-             "kavurma", "ciğer", "et bulyon", "tavuk bulyon", "mantı"],
+             "kavurma", "ciğer", "et bulyon", "tavuk bulyon", "mantı",
+             # tek başına "bulyon" çoğunlukla et/tavuk bulyonudur; sebze bulyonu aşağıda istisna
+             "bulyon"],
     "fish": ["balık", "yengeç", "karides", "midye", "kalamar", "ahtapot", "ançüez", "hamsi",
              "ton balığı", "somon", "havyar", "istiridye", "surimi", "lakerda"],
 }
@@ -159,7 +161,8 @@ NOT_ALLERGEN = {
     "walnut": ["hindistan cevizi"],
     "peanut": ["çam fıstığı", "antep fıstığı"],
     "honey": ["bal kabağı"],
-    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel"],
+    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel",
+             "sebze bulyon", "mantar bulyon"],
 }
 
 # Ürüne özel gün / saklama (kategorinin varsayılanını ezer)
@@ -181,6 +184,8 @@ OVERRIDES = {
 }
 # Ürün olmasını istemediğiniz adlar (rapora bakıp ekleyin)
 IGNORE = {
+    # Haşlama suyu ürün değil, makarnayı haşlarken zaten oluşur
+    "makarnanın suyu", "makarna suyu", "makarnanın haşlama suyu", "makarnanın haşlama suyundan",
     # #15 görsel raporunda bulunan çöp adlar
     "aldı", "alternatif olarak", "alır", "ama", "arası su", "arası un", "ayarına göre değişir", "ayırdığımız yumurta sarısı", "bardaktan", "beklemiş", "bende yoktu", "beyaz kısmı", "beyaz kısımları", "beyazı dışına", "beyazı", "beyazı hamura", "beyazı içine", "birlikte", "cm", "de", "dilerseniz", "dilimler halinde kesilmiş", "dörde bölünmüş", "dı", "en son", "ergen", "eritin", "evde hangisi varsa", "fark etmez", "farketmez", "gece önce", "geceden suda bekletelim", "gelirse", "göce", "hali", "hangisini tercih ederseniz", "haşlama suyuna", "haşlanıp tiftiklenmiş", "kabuksuz", "kabuğunun", "kalan sos", "karıştır", "karışımı", "kağıt", "kemikli", "kemiksiz", "kesilmiş", "kişilik", "kısımla", "limonun", "lık", "malatya deyişiyle adı samut", "net", "nin sarısı", "not", "olması şart", "ortadan", "parçalı", "rendelenip", "rendenin tarafıyla", "reçeli", "robottan geçirilmiş", "robottan", "rondoda", "saat", "sarımsaklı", "sarısı içine akı dışına", "sb", "sekilde", "soğanın yarısı", "suda bekletilmiş", "sulu yerinden", "tavuğu haşlarken", "tekli paketlerden", "toz haline getirilmiş", "tuzlu", "tülbent", "un aldı", "un dikkatli", "un kullanın", "un yinede", "unun kalitesine", "vs", "yapın", "yarı yarıya", "yarısı", "yarısını esmer", "yağ", "yerine", "yeşil kısımları", "yinede", "yk", "yoksa yerine", "çeşit", "çekirdeği alınmış", "çıktı", "üzerinde yazan", "üzerini", "ikisinin karışımı", "ila", "ilave edin", "inin sarısı üstüne", "instant", "ise", "içinde ufalayarak harca", "içindeki", "şart degil", "çubuk", "çilekli", "fıstıklı", "orman meyveli", "bardağı", "bardağım", "buzdolabından", "domatesin", "hamurun", "her kavanoza", "kulanın", "sapları", "sapı", "sarı üstüne", "sarısı içine", "servis esnasında", "suda açılmış", "susuz yerinden", "sıfır kapak", "yaprakları", "yaprakları dahil", "şekilde koyun", "yemek tabağı", "ay", "cam", "dakika", "damla", "dikdörtgen", "halka", "katı", "keskin", "kızıl", "mor", "pembe", "pipet", "sahne", "suda", "yapraklı", "çeşni", "çiçek", "boyun", "göbek", "rende", "mayana", "tuzlu suda", "kırmızı toz", "ndan şeker", "su un", "su şeker", "su su", "su süt", "türk su", "un ben", "un siz", "l su", "l yumurta", "kurusu", "kurutulmuş", "ayıralım", "ayırıyoruz", "doğrayalım", "ekleyeceğiz", "ekliyoruz", "koyalım", "dilimliyoruz", "kullandığım", "kullanıldı", "yoğururken", "çay kaşığının ucuyla", "wasa", "düğü", "başladığımız tavuğun suyu", "teremyağ gurme", "tuzsuz etimek", "varsa cajun", "hindi füme", "pasta tabanı", "parmak su", "parmak un", "parmak toz şeker", "hafif su", "miktar su", "yarı su", "çok su", "çok tuz", "azıcık tuz", "cimdik tuz", "karabiber tuz", "tuz karabiber", "tuz karabiber pul biber", "kaşığı tuz", "çay karabiber", "çok karabiber", "çok kimyon", "daha şeker", "eksik un", "eksik şeker", "eksik toz şeker", "eksik sıvı yağ", "bol su", "bolca su", "kıvamına göre un", "su bardağının", "çay bardağının yarısı su",
     "acı istiyorsanız acı kulanın", "acı tatlı", "acı tatlı karışık", "acısız",
