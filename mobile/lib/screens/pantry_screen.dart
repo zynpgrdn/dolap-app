@@ -185,12 +185,12 @@ class _PantryScreenState extends State<PantryScreen> {
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
               FilledButton(
                 onPressed: () {
-                  final value = parseAmount(controller.text);
-                  if (value == null) {
-                    setDialogState(() => error = 'Geçerli bir miktar gir');
+                  final problem = amountError(controller.text, unit);
+                  if (problem != null) {
+                    setDialogState(() => error = problem);
                     return;
                   }
-                  Navigator.pop(context, (value, unit));
+                  Navigator.pop(context, (parseAmount(controller.text)!, unit));
                 },
                 child: const Text('Kaydet'),
               ),
@@ -231,12 +231,12 @@ class _PantryScreenState extends State<PantryScreen> {
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
               FilledButton(
                 onPressed: () {
-                  final value = parseAmount(controller.text);
-                  if (value == null) {
-                    setDialogState(() => error = 'Geçerli bir miktar gir');
+                  final problem = amountError(controller.text, unit);
+                  if (problem != null) {
+                    setDialogState(() => error = problem);
                     return;
                   }
-                  Navigator.pop(context, (value, unit));
+                  Navigator.pop(context, (parseAmount(controller.text)!, unit));
                 },
                 child: const Text('Dolabıma ekle'),
               ),
