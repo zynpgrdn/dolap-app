@@ -1,9 +1,11 @@
-fastapi
-uvicorn[standard]
-pymongo
-python-dotenv
-pyjwt
-bcrypt
-pydantic[email]
-requests
-beautifulsoup4
+# Sürümler ekipte çalışan halde sabitlendi (1 Ocak 2027). Güncellemeden önce ekibe sor.
+fastapi==0.139.2
+uvicorn[standard]==0.51.0
+pymongo==4.17.0
+python-dotenv==1.2.3
+pyjwt==2.15.1
+bcrypt==5.0.0
+pydantic[email]==2.13.4
+email-validator==2.4.0
+requests==2.34.2
+beautifulsoup4==4.15.0
