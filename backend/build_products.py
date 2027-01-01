@@ -282,7 +282,31 @@ def sound_key(name: str) -> str:
     s = re.sub(r"y\b", "i", s)        # kelime sonundaki y: cheri
     return s
 
-def build_catalog(counts: Counter) -> list[dict]:
+
+_POSSESSIVE = ("sı", "si", "su", "sü", "ı", "i", "u", "ü")
+_SOFTENED = {"ğ": "k", "b": "p", "c": "ç", "d": "t"}   # kabağı -> kabak, kabuğu -> kabuk
+
+
+def without_possessive(name: str) -> list[str]:
+    """Son kelimedeki iyelik ekini atıp olası kök adları verir.
+
+    "çeri domatesi" -> [..., "çeri domates"], "biber salçası" -> ["biber salça", ...],
+    "portakal kabuğu" -> [..., "portakal kabuk"]. Hangisinin gerçekten ürün olduğuna
+    çağıran karar verir (sadece var olan bir adla birleştirilir).
+    """
+    head, _, last = name.rpartition(" ")
+    out = []
+    for suf in _POSSESSIVE:
+        if last.endswith(suf) and len(last) - len(suf) >= 2:
+            base = last[: -len(suf)]
+            for b in (base, base[:-1] + _SOFTENED[base[-1]]) if base[-1] in _SOFTENED else (base,):
+                out.append(f"{head} {b}" if head else b)
+    return out
+
+def build_catalog(counts: Counter, merged_of: dict | None = None) -> list[dict]:
+    """merged_of: ürün adı -> ona birleştirilen yazılışlar ("çeri domates" -> ["cherry domates",
+    "çeri domatesi"]). Bunlar arama terimi olur, asistan ve katalog araması da bulur."""
+    merged_of = merged_of or {}
     cats = CATS
     docs = []
     for id_, name, parent, emoji, order, storage, days, allergens, animal in CATEGORIES:
@@ -328,8 +352,9 @@ def build_catalog(counts: Counter) -> list[dict]:
             "allergens": allergens,
             "animal": animal,
             "always_available": cat_id == "basics",
-            "synonyms": aliases_of.get(name, []) + entry["variants"],
-            "search_terms": [name, *aliases_of.get(name, []), *entry["variants"]],
+            "synonyms": aliases_of.get(name, []) + entry["variants"] + merged_of.get(name, []),
+            "search_terms": [name, *aliases_of.get(name, []), *entry["variants"],
+                             *merged_of.get(name, [])],
             "recipe_count": count,
             "featured": count >= FEATURED_MIN,
         }
@@ -383,6 +408,25 @@ def main():
             for v in variants:
                 if v != keep:
                     merge[v] = keep
+    # Ekli ve eksiz yazılış birleşir: "çeri domatesi" + "çeri domates", "kırmızı biberi" +
+    # "kırmızı biber". Daha çok tarifte geçen kalır ("biber salçası" kalır, "biber salça" ona bağlanır).
+    # Sadece iki yazılış da tariflerde geçiyorsa birleştirilir.
+    total = Counter()
+    for n, c in first.items():
+        total[merge.get(n, n)] += c
+    suffix_merge = {}
+    for n in total:
+        base = next((b for b in without_possessive(n) if b in total and b not in IGNORE), None)
+        if base:
+            loser, winner = (base, n) if total[n] > total[base] else (n, base)
+            suffix_merge[loser] = winner
+    for n in first:
+        target, seen = merge.get(n, n), set()
+        while target in suffix_merge and target not in seen:   # zincir
+            seen.add(target)
+            target = suffix_merge[target]
+        if target != n:
+            merge[n] = target
     if merge:
         for rid, (names, optional) in per_recipe.items():
             new_names, new_optional = [], set()
@@ -423,7 +467,10 @@ def main():
         counts.update(resolved)
         resolved_by_recipe[rid] = (resolved, resolved_optional)
 
-    docs = build_catalog(counts)
+    merged_of = {}
+    for v, keep in merge.items():
+        merged_of.setdefault(keep, []).append(v)
+    docs = build_catalog(counts, merged_of)
     # Önce silip sonra yazmak yerine: yeni ürünler üzerine yazılır (yoksa eklenir),
     # eskiler ancak hepsi yazıldıktan sonra silinir. Arada bağlantı koparsa katalog
     # boş kalmaz; eski ve yeni ürünler karışık durur, betik tekrar çalışınca düzelir.
