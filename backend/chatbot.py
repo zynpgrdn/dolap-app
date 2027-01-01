@@ -171,11 +171,16 @@ def _title_regex(q: str) -> str:
 
 
 def preference_filter(user: dict) -> dict:
-    """Kullanıcının alerjenlerini içeren ve diyetine uymayan tarifleri eler."""
-    f = {}
+    """Kullanıcının alerjenlerini içeren ve diyetine uymayan tarifleri eler.
+
+    build_products.py henüz işlemediği tariflerde "allergens"/"diet" alanı yoktur.
+    MongoDB'de {"$nin": [...]} alanı olmayan belgeyi de eşleştirdiği için bu tarifler
+    "alerjen yok" sanılıyordu; alanı olmayan tarifler hiç gösterilmez.
+    """
+    f = {"allergens": {"$exists": True}, "diet": {"$exists": True}}
     allergens = user.get("allergens") or []
     if allergens:
-        f["allergens"] = {"$nin": allergens}
+        f["allergens"]["$nin"] = allergens
     diet = user.get("diet")
     if diet == "vegan":
         f["diet"] = "vegan"
