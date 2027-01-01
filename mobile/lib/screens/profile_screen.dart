@@ -20,6 +20,18 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _deleteAccount(BuildContext context) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (deleted != true || !context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (_) => false,
+    );
+  }
+
   Future<void> _editPreferences(BuildContext context) async {
     final updated = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
@@ -80,8 +92,94 @@ class ProfileScreen extends StatelessWidget {
               onTap: () => _logout(context),
             ),
           ),
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () => _deleteAccount(context),
+            child: const Text('Hesabımı sil', style: TextStyle(color: AppColors.danger)),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Silmeden önce uyarır ve şifreyi sorar. Hesap silinirse true ile kapanır.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Şifreni yaz');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await ApiService.deleteAccount(_password.text);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = errorMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabını sil'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Hesabın ve dolabındaki bütün ürünler kalıcı olarak silinir. Geri alınamaz.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: 'Şifren',
+                errorText: _error,
+                errorMaxLines: 2,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.pop(context, false),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.danger,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: _loading ? null : _delete,
+          child: const Text('Sil'),
+        ),
+      ],
     );
   }
 }
