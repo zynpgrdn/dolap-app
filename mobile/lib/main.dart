@@ -39,6 +39,8 @@ class StartupScreen extends StatefulWidget {
 }
 
 class _StartupScreenState extends State<StartupScreen> {
+  String? _error;
+
   @override
   void initState() {
     super.initState();
@@ -46,19 +48,38 @@ class _StartupScreenState extends State<StartupScreen> {
   }
 
   Future<void> _check() async {
-    Map<String, dynamic>? user;
+    if (_error != null) setState(() => _error = null);
     try {
-      user = await ApiService.me();
-    } catch (_) {
-      user = null;
+      final user = await ApiService.me();
+      if (!mounted) return;
+      // null: oturum yok. Bağlantı hatası buraya gelmez, aşağıda yakalanır.
+      final target = user == null ? const LoginScreen() : homeForUser(user);
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => target));
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(e));
     }
-    if (!mounted) return;
-    final target = user == null ? const LoginScreen() : homeForUser(user);
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => target));
   }
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return Scaffold(
+      body: Center(
+        child: _error == null
+            ? const CircularProgressIndicator()
+            : Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 64, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _check, child: const Text('Tekrar dene')),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
