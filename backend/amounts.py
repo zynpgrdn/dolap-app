@@ -9,7 +9,7 @@ kullanıcının dolabındaki miktarı makul biçimde azaltmaya yeter. Çevrileme
 """
 import re
 
-from build_products import GENERIC_GROUPS
+from build_products import GENERIC_GROUPS, sound_key, without_possessive
 from text_utils import ingredient_names, is_optional, resolve, section_header, slugify, tr_lower
 
 # ---------- Satırdaki sayı ----------
@@ -215,16 +215,25 @@ def convert(kind: str, value: float, pid: str, category: str | None, unit: str) 
 
 # ---------- Tarif satırı -> ürün ----------
 
+def _same_product(name: str, product_id: str) -> bool:
+    """Satırdaki ad ile ürün id'si aynı ürün mü? build_products.py'nin birleştirdiği
+    yazılışlar: "cherry domates" / "çeri domatesi" -> ceri-domates, "biber salça" -> biber-salcasi."""
+    pid_name = product_id.replace("-", " ")
+    keys = {sound_key(n) for n in [pid_name, *without_possessive(pid_name)]}
+    return any(sound_key(n) in keys for n in [name, *without_possessive(name)])
+
+
 def line_products(line: str, recipe_ids: set[str], known_names: list[str]) -> list[str]:
     """Satırdaki ürün id'leri (tarifin product_ids'i içinden)."""
     found = []
     for name in ingredient_names(line):
         candidates = [slugify(name), GENERIC_GROUPS.get(name)]
         candidates += [slugify(n) for n in resolve(name, known_names)]
-        for c in candidates:
-            if c and c in recipe_ids and c not in found:
-                found.append(c)
-                break
+        hit = next((c for c in candidates if c and c in recipe_ids and c not in found), None)
+        if hit is None:   # farklı yazılış ("çeri domatesi" satırı, tarifte ceri-domates)
+            hit = next((r for r in sorted(recipe_ids) if r not in found and _same_product(name, r)), None)
+        if hit:
+            found.append(hit)
     return found
 
 
