@@ -122,6 +122,29 @@ double? parseAmount(String text) {
   return (value == null || value <= 0) ? null : value;
 }
 
+/// Birime göre en fazla miktar: backend'deki MAX_QUANTITY ile aynı (F09).
+const Map<String, double> kMaxAmount = {
+  'adet': 500,
+  'paket': 500,
+  'g': 50000,
+  'kg': 50,
+  'ml': 50000,
+  'l': 50,
+};
+
+/// Miktar alanının hata mesajı; geçerliyse null.
+/// Örnek: ("0", "adet") -> "Geçerli bir miktar gir (ör. 1 ya da 0,5)",
+///        ("800", "adet") -> "En fazla 500 adet girebilirsin".
+String? amountError(String text, String unit) {
+  final value = parseAmount(text);
+  if (value == null) return 'Geçerli bir miktar gir (ör. 1 ya da 0,5)';
+  final max = kMaxAmount[unit];
+  if (max != null && value > max) {
+    return 'En fazla ${formatAmount(max)} ${kUnits[unit] ?? unit} girebilirsin';
+  }
+  return null;
+}
+
 /// 1.5 -> "1,5", 500.0 -> "500"
 String formatAmount(num value) {
   final text = value.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');

@@ -115,5 +115,6 @@ Kurallar:
 | Swagger'da 401 | Authorize'a token'ı tırnaksız yapıştır |
 | Uygulama "Sunucuya bağlanılamadı" | Backend açık mı, `config.dart` adresi doğru mu |
 | Doğrulama maili gelmiyor | uvicorn terminaline bak: `[GELİŞTİRME]` = `.env`'de SMTP yok; `[HATA]` = uygulama şifresi yanlış. Spam'e de bak |
+| Asistan her mesaja "Şu an mesajını anlayamadım" diyor | uvicorn terminalinde `[CHAT] LLM hatası` satırına bak. `GEMINI_API_KEY .env dosyasında yok` ya da `401` = `.env`'de anahtar eksik/yanlış (bkz. `.env.example`); `429` = günlük ücretsiz kullanım sınırı doldu |
 | `git pull`: "untracked working tree files would be overwritten" | O dosyaları silip tekrar `git pull` |
 | `requirements.txt` GitHub'da "Bin" görünüyor | Dosya UTF-16 kaydedilmiş; UTF-8 olarak kaydet |

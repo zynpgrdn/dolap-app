@@ -71,14 +71,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _firstName,
                   textCapitalization: TextCapitalization.words,
                   decoration: _field('Ad'),
-                  validator: (v) => validateRequired(v, 'Ad'),
+                  validator: (v) => validateName(v, 'Ad'),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _lastName,
                   textCapitalization: TextCapitalization.words,
                   decoration: _field('Soyad'),
-                  validator: (v) => validateRequired(v, 'Soyad'),
+                  validator: (v) => validateName(v, 'Soyad'),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(

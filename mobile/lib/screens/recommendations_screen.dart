@@ -104,7 +104,12 @@ class _IngredientTabState extends State<_IngredientTab> with AutomaticKeepAliveC
       final items = await PantryApi.pantry();
       // Aynı üründen iki kayıt varsa bir kez göster; süresi geçmişler öneride sayılmıyor
       final seen = <String>{};
-      final unique = items.where((i) => i['expired'] != true && seen.add(i['product_id'])).toList();
+      final unique = items
+          .where((i) =>
+      i['expired'] != true &&
+          i['finished'] != true &&
+          seen.add(i['product_id']))
+          .toList();
       if (mounted) setState(() => _pantry = unique);
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));

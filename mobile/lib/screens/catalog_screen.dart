@@ -317,11 +317,12 @@ class _AddProductSheetState extends State<_AddProductSheet> {
   }
 
   void _submit() {
-    final amount = parseAmount(_quantity.text);
-    if (amount == null) {
-      setState(() => _quantityError = 'Geçerli bir miktar gir (ör. 1 ya da 0,5)');
+    final problem = amountError(_quantity.text, _unit);
+    if (problem != null) {
+      setState(() => _quantityError = problem);
       return;
     }
+    final amount = parseAmount(_quantity.text)!;
     Navigator.of(context).pop({
       'purchased_at': _isFresh ? _purchasedAt : null,
       'opened': _opened,
