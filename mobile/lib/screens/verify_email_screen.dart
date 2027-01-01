@@ -20,6 +20,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _loading = false;
   int _cooldown = 0;
   Timer? _timer;
+  String? _codeError;
 
   @override
   void dispose() {
@@ -48,10 +49,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Future<void> _verify() async {
     final code = _code.text.trim();
     if (code.length != 6) {
-      _showMessage('6 haneli kodu gir');
+      setState(() => _codeError = '6 haneli kodu gir');
       return;
     }
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _codeError = null;
+    });
     try {
       final user = await ApiService.verifyEmail(code);
       if (!mounted) return;
@@ -61,7 +65,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      _showMessage(errorMessage(e));
+      setState(() => _codeError = errorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -118,10 +122,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                 maxLength: 6,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 style: const TextStyle(fontSize: 28, letterSpacing: 12),
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
                   counterText: '',
                   hintText: '------',
+                  errorText: _codeError,
+                  errorMaxLines: 2,
                 ),
                 onSubmitted: (_) => _verify(),
               ),
