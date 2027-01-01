@@ -13,7 +13,7 @@ import re
 from collections import Counter
 
 from dotenv import load_dotenv
-from pymongo import MongoClient, UpdateOne
+from pymongo import MongoClient, ReplaceOne, UpdateOne
 
 from text_utils import (ALIASES, ingredient_names, is_optional, resolve, section_header,
                         slugify, tr_lower)
@@ -424,8 +424,13 @@ def main():
         resolved_by_recipe[rid] = (resolved, resolved_optional)
 
     docs = build_catalog(counts)
-    products.delete_many({})
-    products.insert_many(docs)
+    # Önce silip sonra yazmak yerine: yeni ürünler üzerine yazılır (yoksa eklenir),
+    # eskiler ancak hepsi yazıldıktan sonra silinir. Arada bağlantı koparsa katalog
+    # boş kalmaz; eski ve yeni ürünler karışık durur, betik tekrar çalışınca düzelir.
+    products.bulk_write([ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in docs], ordered=False)
+    removed = products.delete_many({"_id": {"$nin": [d["_id"] for d in docs]}}).deleted_count
+    if removed:
+        print(f"Artık kullanılmayan {removed} ürün silindi.")
     products.create_index("parent")
     products.create_index("search_terms")
 
