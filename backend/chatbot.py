@@ -115,16 +115,20 @@ def _ask_llm(message: str) -> dict:
 
 
 def _parse_json(content: str) -> dict:
+    data = None
     try:
-        return json.loads(content)
+        data = json.loads(content)
     except json.JSONDecodeError:
         m = re.search(r"\{.*\}", content, re.S)   # JSON'un etrafına yazı eklediyse
         if m:
             try:
-                return json.loads(m.group(0))
+                data = json.loads(m.group(0))
             except json.JSONDecodeError:
                 pass
-    raise LLMError(f"Model geçerli JSON döndürmedi: {content[:200]}")
+    # Model liste, sayı ya da düz metin dönerse sunucu çökmesin, "anlayamadım" desin (H19)
+    if not isinstance(data, dict):
+        raise LLMError(f"Model geçerli JSON döndürmedi: {content[:200]}")
+    return data
 
 
 def _clean_names(value) -> list[str]:
