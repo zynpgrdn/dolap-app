@@ -32,8 +32,22 @@ def _to_float(text: str) -> float:
     return float(text)
 
 
+# "½" gibi tek karakterlik kesirler; "1½" -> "1 1/2" yapılıp aşağıdaki kurala bırakılır
+_UNICODE_FRACTIONS = {"½": "1/2", "¼": "1/4", "¾": "3/4", "⅓": "1/3", "⅔": "2/3", "⅛": "1/8"}
+# "1 1/2" (tam sayı + kesir)
+_MIXED_RE = re.compile(r"^\s*(\d+)\s+(\d+)\s*/\s*(\d+)")
+
+
 def _leading_number(text: str) -> tuple[float | None, str]:
     """Satırın başındaki miktar ve geri kalanı. Sayı yoksa (None, metin)."""
+    text = text.replace("⁄", "/")                       # kesir çizgisi
+    for ch, frac in _UNICODE_FRACTIONS.items():
+        text = text.replace(ch, f" {frac} ")
+    text = text.strip()
+    m = _MIXED_RE.match(text)
+    if m and float(m.group(3)):                          # "1 1/2 su bardağı" -> 1,5
+        value = int(m.group(1)) + int(m.group(2)) / int(m.group(3))
+        return value, text[m.end():].strip()
     m = _NUMBER_RE.match(text)
     if m:
         value = _to_float(m.group(1))
@@ -57,7 +71,7 @@ def _leading_number(text: str) -> tuple[float | None, str]:
 _UNITS = [
     ("su bardağı", "ml", 200), ("su bardak", "ml", 200), ("çay bardağı", "ml", 100),
     ("kahve fincanı", "ml", 70), ("fincan", "ml", 70), ("kase", "ml", 250),
-    ("yemek kaşığı", "ml", 15), ("tatlı kaşığı", "ml", 10), ("çay kaşığı", "ml", 5),
+    ("yemek kaşığı", "ml", 15), ("çorba kaşığı", "ml", 15), ("tatlı kaşığı", "ml", 10), ("çay kaşığı", "ml", 5),
     ("kahve kaşığı", "ml", 2.5), ("litre", "ml", 1000), ("lt", "ml", 1000), ("l", "ml", 1000),
     ("mililitre", "ml", 1), ("ml", "ml", 1), ("cc", "ml", 1),
     ("kilogram", "g", 1000), ("kilo", "g", 1000), ("kg", "g", 1000),
@@ -65,7 +79,18 @@ _UNITS = [
     ("adet", "adet", 1), ("tane", "adet", 1), ("dilim", "adet", 1),
     ("paket", "paket", 1), ("poşet", "paket", 1), ("kutu", "paket", 1), ("kavanoz", "paket", 1),
     ("diş", "diş", 1), ("demet", "demet", 1), ("bağ", "demet", 1),
+    # tek başına yazılanlar ("1 kaşık un", "1 bardak süt") ve el ölçüleri
+    ("kaşık", "ml", 15), ("bardak", "ml", 200), ("avuç", "ml", 40),
+    ("tutam", "g", 0.5), ("çimdik", "g", 0.5),
 ]
+
+# Sayı ile birim arasına giren sözcükler: "1 tepeleme yemek kaşığı", "2 büyük su bardağı".
+# Bunlar atlanır ki birim bulunabilsin (yoksa "1 tane un" sanılıyordu). Değer = çarpan.
+_MODIFIERS = {
+    "tepeleme": 1.5, "tepeli": 1.5, "silme": 1.0, "dolu": 1.0, "dolusu": 1.0,
+    "büyük": 1.0, "küçük": 1.0, "orta": 1.0, "boy": 1.0, "iri": 1.0, "ufak": 1.0,
+    "kocaman": 1.0, "yarısı": 1.0,
+}
 _UNIT_RE = re.compile(
     r"^(" + "|".join(re.escape(u) for u, _, _ in sorted(_UNITS, key=lambda x: -len(x[0]))) + r")\b"
 )
@@ -78,6 +103,12 @@ def parse_amount(line: str) -> tuple[str, float] | None:
     value, rest = _leading_number(text)
     if value is None or value <= 0:
         return None
+    while True:                     # "tepeleme", "büyük" gibi sözcükleri atla
+        word, _, after = rest.partition(" ")
+        if word not in _MODIFIERS:
+            break
+        value *= _MODIFIERS[word]
+        rest = after.strip()
     m = _UNIT_RE.match(rest)
     if not m:
         return ("adet", value)
