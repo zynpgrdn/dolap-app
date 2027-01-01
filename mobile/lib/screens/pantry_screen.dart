@@ -324,31 +324,29 @@ class _PantryScreenState extends State<PantryScreen> {
     final frozen = item['frozen'] == true;
     return Card(
       margin: EdgeInsets.zero,
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.15),
-          child: Icon(
-            frozen ? Icons.ac_unit : (item['storage'] == 'fresh' ? Icons.eco : Icons.inventory_2),
-            color: color,
-          ),
-        ),
-        title: Text(item['name']),
-        // "500 g · 2 gün kaldı": miktar düz, SKT durumu renkli
-        subtitle: Text.rich(
-          TextSpan(children: [
-            TextSpan(text: '${item['quantity_text']} · '),
-            TextSpan(
-              text: expiryText(item),
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: color.withValues(alpha: 0.15),
+              child: Icon(
+                frozen ? Icons.ac_unit : (item['storage'] == 'fresh' ? Icons.eco : Icons.inventory_2),
+                color: color,
+              ),
             ),
-          ]),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canOpen) OutlinedButton(onPressed: () => _open(item), child: const Text('Açıldı')),
-            if (frozen) OutlinedButton(onPressed: () => _thaw(item), child: const Text('Çözdür')),
-            PopupMenuButton<String>(
+            title: Text(item['name']),
+            // "500 g · 2 gün kaldı": miktar düz, SKT durumu renkli
+            subtitle: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '${item['quantity_text']} · '),
+                TextSpan(
+                  text: expiryText(item),
+                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                ),
+              ]),
+            ),
+            trailing: PopupMenuButton<String>(
               tooltip: 'Diğer',
               onSelected: (action) {
                 if (action == 'use') _use(item);
@@ -370,8 +368,10 @@ class _PantryScreenState extends State<PantryScreen> {
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          if (canOpen) _cardButton('Açıldı', () => _open(item)),
+          if (frozen) _cardButton('Çözdür', () => _thaw(item)),
+        ],
       ),
     );
   }
@@ -381,22 +381,31 @@ class _PantryScreenState extends State<PantryScreen> {
     return Card(
       margin: EdgeInsets.zero,
       color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.remove_shopping_cart_outlined)),
-        title: Text(item['name'], style: const TextStyle(color: Colors.grey)),
-        subtitle: Text(item['finished_at'] != null ? 'Bitti · ${item['finished_at']}' : 'Bitti'),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(onPressed: () => _restock(item), child: const Text('Yeniden aldım')),
-            IconButton(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.remove_shopping_cart_outlined)),
+            title: Text(item['name'], style: const TextStyle(color: Colors.grey)),
+            subtitle: Text(item['finished_at'] != null ? 'Bitti · ${item['finished_at']}' : 'Bitti'),
+            trailing: IconButton(
               tooltip: 'Sil',
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _delete(item),
             ),
-          ],
-        ),
+          ),
+          _cardButton('Yeniden aldım', () => _restock(item)),
+        ],
       ),
     );
   }
+
+  /// Kartın altında, sağa yaslı düğme: büyük yazıda ürün adının yerini daraltmaz.
+  Widget _cardButton(String text, VoidCallback onPressed) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: OutlinedButton(onPressed: onPressed, child: Text(text)),
+    ),
+  );
 }
