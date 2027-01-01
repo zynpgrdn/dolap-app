@@ -30,6 +30,8 @@ CATEGORIES = [
     ("seafood", "Balık & Deniz Ürünleri", None, "🐟", 2, "fresh", 1, ["fish"], ["fish"]),
     ("dairy", "Süt Ürünleri", None, "🥛", 3, "packaged", 4, ["lactose"], ["dairy"]),
     ("cheese", "Peynir", "dairy", "", 0, "packaged", 7, ["lactose"], ["dairy"]),
+    # Süt Ürünleri altında görünür ama laktoz/hayvansal sayılmaz
+    ("plant-milk", "Bitki sütü", "dairy", "", 0, "packaged", 5, [], []),
     ("breakfast", "Kahvaltılık", None, "🍳", 4, "packaged", 14, [], []),
     ("vegetables", "Sebze", None, "🥕", 5, "fresh", 5, [], []),
     ("greens", "Yeşillik", "vegetables", "", 0, "fresh", 4, [], []),
@@ -60,9 +62,11 @@ CATEGORY_KEYWORDS = {
                "creme fraîche", "schmand"],
     "dairy": ["süt", "yoğurt", "tereyağı", "krema", "kaymak", "ayran", "süt tozu", "süzme yoğurt",
               "kefir"],
-    # Bitki sütleri süt ürünü değil (laktoz/hayvansal sayılmasın). Uzun eşleşme "süt"ü yener.
-    "other": ["badem sütü", "soya sütü", "yulaf sütü", "pirinç sütü", "hindistan cevizi sütü",
-              "fındık sütü"],
+    # Bitki sütleri katalogda Süt Ürünleri altında ama laktoz/hayvansal sayılmaz.
+    # Uzun eşleşme "süt"ü yener.
+    "plant-milk": ["badem sütü", "soya sütü", "yulaf sütü", "pirinç sütü", "hindistan cevizi sütü",
+                   "fındık sütü"],
+    "other": ["soya kıyması", "soya eti"],
     "breakfast": ["yumurta", "zeytin", "bal", "reçel", "pekmez", "çikolata kreması", "kahve",
                   "nutella", "lotus kreması", "marmelat", "nescafe", "espresso", "granola"],
     "greens": ["maydanoz", "dereotu", "roka", "marul", "nane", "taze nane", "yeşil soğan",
@@ -134,9 +138,14 @@ ANIMAL_KEYWORDS = {
     "egg": ["yumurta", "mayonez", "kedi dili"],
     "honey": ["bal"],
     "dairy": ["süt", "peynir", "tereyağı", "yoğurt", "krema", "kaymak", "dondurma", "nutella",
-              "tarhana", "sütlü", "kefir", "puding", "labne", "lor", "çökelek", "ayran", "beşamel",
+              "tarhana", "krem şanti", "sütlü", "kefir", "puding", "labne", "lor", "çökelek", "ayran", "beşamel",
               "muhallebi", "mascarpone", "mozzarella", "cheddar", "parmesan", "beyaz çikolata"],
-    "meat": ["jelatin", "et suyu", "tavuk suyu"],
+    # Kategorisi et/balık olmayan bileşik adlar için ("tavuk bulyon" -> Sos & Salça kategorisinde)
+    "meat": ["jelatin", "et suyu", "tavuk suyu", "kemik suyu", "tavuk", "piliç", "hindi", "et",
+             "dana", "kuzu", "kıyma", "sucuk", "salam", "sosis", "pastırma", "jambon", "bacon",
+             "kavurma", "ciğer", "et bulyon", "tavuk bulyon", "mantı"],
+    "fish": ["balık", "yengeç", "karides", "midye", "kalamar", "ahtapot", "ançüez", "hamsi",
+             "ton balığı", "somon", "havyar", "istiridye", "surimi", "lakerda"],
 }
 # Bu ifadeler sadece yanındaki etiket aranırken addan silinir (yanlış eşleşmeyi önler).
 # Örn. "badem sütü" laktoz/süt ürünü değildir ama badem alerjeni taşır.
@@ -150,6 +159,7 @@ NOT_ALLERGEN = {
     "walnut": ["hindistan cevizi"],
     "peanut": ["çam fıstığı", "antep fıstığı"],
     "honey": ["bal kabağı"],
+    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel"],
 }
 
 # Ürüne özel gün / saklama (kategorinin varsayılanını ezer)
