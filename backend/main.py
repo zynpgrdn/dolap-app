@@ -18,9 +18,10 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
 
+from bson.errors import InvalidId
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 from pymongo import MongoClient, ReturnDocument
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
 from chatbot import answer_chat
@@ -188,11 +189,17 @@ def user_to_json(u: dict) -> dict:
 
 
 def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)) -> dict:
+    # 1) Token: bozuk, süresi dolmuş ya da içi yanlışsa 401 (uygulama oturumu siler)
     try:
         payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=["HS256"])
-        user = users.find_one({"_id": ObjectId(payload["sub"])})
-    except Exception:
+        user_id = ObjectId(payload["sub"])
+    except (jwt.PyJWTError, InvalidId, KeyError, TypeError):
         raise HTTPException(status_code=401, detail="Oturum geçersiz veya süresi dolmuş.")
+    # 2) Veritabanı: geçici kopukluk oturumu bozmaz, 503 döner (H10)
+    try:
+        user = users.find_one({"_id": user_id})
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Şu an sunucuya ulaşılamıyor, birazdan tekrar dene.")
     if not user:
         raise HTTPException(status_code=401, detail="Kullanıcı bulunamadı.")
     return user
