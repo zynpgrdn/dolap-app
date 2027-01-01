@@ -200,12 +200,34 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
 | GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
-| GET | `/recipes/{id}` | | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional}], instructions}` |
+| GET | `/recipes/{id}` | (🔒) | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional, in_pantry}], instructions, warnings: [metin]}` |
 | POST | `/recipes/{id}/cooked` | 🔒 | `portion` (0,5 · 1 · 1,5 · 2 · 3) | `{portion, deducted: [{name, used_text, left_text}], finished: [ad], skipped: [{name, reason}]}` |
-| GET | `/recommendations` | 🔒 | `mode` (`expiring` · `ingredient` + `product_id` · `side` + `recipe_id`) | `{mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product}]}` (en çok 30) |
+| GET | `/recommendations` | 🔒 | `mode` (`expiring` · `ingredient` + `product_id` · `side` + `recipe_id`), `missing_max?` (0–3, varsayılan 0) | `{mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product, missing: [{id, name}]}]}` (en çok 30) |
 
-Tarif detayında dolapta olanları işaretlemek için `products[].id`'leri `/pantry`'deki `product_id`'lerle karşılaştırın. `always_available: true` olanlar (tuz, su) her zaman var sayılır. `is_group: true` olanlar bir kategoridir (ör. `chicken`); dolapta `category` ya da `parent`'ı bu id olan herhangi bir ürün varsa karşılanmış sayılır.
+Tarif detayında dolapta olanlar `products[].in_pantry` ile gelir (giriş yapılmışsa); backend bunu aşağıdaki kurallarla hesaplar. `always_available: true` olanlar (tuz, su) her zaman var sayılır. `is_group: true` olanlar bir kategoridir (ör. `chicken`); dolapta `category` ya da `parent`'ı bu id olan herhangi bir ürün varsa karşılanmış sayılır.
 
 Öneriler (#11, #12): sadece zorunlu malzemelerinin hepsi dolapta olan tarifler gelir; kullanıcının alerjenleri ve diyeti süzülür. `soonest_product` tarifte kullanılan, SKT'si en yakın dolap ürününün adıdır (ör. `"Süt"`), `soonest_days` ona kalan gündür (`null`: açılmamış paketli). `side` modunda türü belli olmayan ya da `basics` (salça, sos) olan tarif seçilirse 400 ve açıklayıcı bir mesaj döner.
 
-"Yaptım" (#17): `POST /recipes/{id}/cooked`. Her tarif ürünü için dolapta SKT'si en yakın kayıttan düşülür; grup ürünleri de sayılır (tarif "peynir" istiyor → kaşardan düşülür). İsteğe bağlı malzemeler düşülmez.
+`/recipes` listesi kullanıcının tercihine göre süzülmez (göz atmak için), ama alerjen bilgisi henüz hesaplanmamış tarifler hiç gösterilmez. `/recipes/{id}` giriş yapılmışsa (🔒 isteğe bağlı) dolap durumunu (`in_pantry`) ve `warnings`'i doldurur: tarif kullanıcının alerjenine ya da diyetine uymuyorsa ekranda kırmızı kutuda gösterilecek metinler, ör. `"Ceviz içeriyor (Ceviz içi)"`, `"Vegan değil: hayvansal ürün içeriyor (Bal, Tavuk göğsü)"`. Uymuyorsa boş liste.
+
+En fazla 3 eksik (#23): `missing_max=1..3` ile zorunlu malzemelerinden en fazla o kadarı dolapta olmayan tarifler de gelir. Her öneride `missing` eksik zorunlu malzemelerdir (boşsa hepsi dolapta). Sıralama: önce eksiği az olanlar, sonra SKT'si yakın ürünü kullananlar. Her evde var sayılan ürünler (tuz, su) eksik sayılmaz. Uygulamada Öneri ekranındaki "En fazla 3 eksik" bölümü bunu kullanır.
+
+"Yaptım" (#17): `POST /recipes/{id}/cooked`. Her tarif ürünü için dolapta SKT'si en yakın kayıttan düşülür; o yetmezse aynı ürünün sıradaki kaydından devam edilir (1 L + 1 L süt, tarif 1,5 L → ilki biter, ikincide 0,5 L kalır). Grup ürünleri de sayılır (tarif "peynir" istiyor → kaşardan düşülür). Aynı ürün tarifte iki satırda geçse bile ("tavuk" + "tavuk eti") bir kez sayılır. İsteğe bağlı malzemeler düşülmez.
+
+Miktarlar `amounts.py` ile tarif satırından okunur ve dolaptaki birime tahmini çevrilir: `"2 su bardağı un"` → 400 ml → 240 g → 0,24 paket. Okunan biçimler: `1,5` · `1/2` · `½` · `1 ½` · `1 1/2` · `2-3` · `yarım` · `1 buçuk`; ölçüler su/çay bardağı, yemek/çorba/tatlı/çay kaşığı, kase, fincan, L, ml, kg, g, adet, paket, diş, demet, tutam, avuç. "Tepeleme" kaşık 1,5 kat sayılır; "silme", "büyük", "orta boy" gibi sözcükler atlanır. Miktarı yazmayan ya da birimi çevrilemeyen satırlar `skipped`'te neden ile döner.
+
+### Asistan (#14, #18)
+
+| Yöntem | Yol | 🔒 | Gönderilen | Dönen |
+|---|---|---|---|---|
+| POST | `/chat` | 🔒 | `message` (1–500 karakter) | `{reply, recipes: [{id, title, image, category, course, course_name, can_make, missing: [ad], note}], understood: {dishes, ingredients, unknown}}` (en çok 5 tarif) |
+
+Akış (`backend/chatbot.py`):
+1. Yapay zekâ (Gemini, isteğe bağlı Groq) cümleden **sadece** yemek ve malzeme adlarını JSON olarak çıkarır: `"Elimde yumurta ve domates var"` → `{"dishes": [], "ingredients": ["yumurta", "domates"]}`. Tarif önermez, cevap yazmaz; bu yüzden uydurma tarif ya da bilgi veremez.
+2. Malzeme adları ürün kataloğuyla eşleştirilir (`"tavuk"` → `chicken` grubu). Tanınmayanlar `understood.unknown`'da döner.
+3. Tarifler veritabanından bulunur; alerjen ve diyet filtresi kodda uygulanır, alerjen bilgisi hesaplanmamış tarifler gösterilmez.
+   - Malzeme yazıldıysa: dolaptakiler + yazılanlarla eksiksiz yapılabilenler, SKT'si yaklaşanı kullananlar önce. Yoksa bu malzemeleri içeren, eksiği az olanlar.
+   - Yemek adı yazıldıysa: o yemeğin tarifleri, malzemesi tamam olanlar önce.
+4. `reply` metni de kodda yazılır. `can_make: true` = tüm malzemeler dolapta; `missing` eksikler; `note` kartta gösterilecek kısa açıklama.
+
+Anahtar `.env`'de `GEMINI_API_KEY` (bkz. `backend/.env.example`). Yapay zekâya ulaşılamazsa `reply` "Şu an mesajını anlayamadım…" olur, gerçek sebep uvicorn terminalinde `[CHAT] LLM hatası` satırında yazar.****
