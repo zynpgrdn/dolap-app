@@ -709,7 +709,9 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
                    key=len, reverse=True)
     amounts = recipe_amounts(r, known)
     parents = _parents()
-    items = user_pantry(user)           # SKT'si en yakın önce, bitenler hariç
+    # SKT'si en yakın önce, bitenler hariç. Süresi geçmişler atlanır (H14): bozuk üründen
+    # düşülmez, taze olan kullanılır. Öneriler de onları "elde yok" sayıyor (_owned).
+    items = [i for i in user_pantry(user) if not i["expired"]]
 
     def need_in(item: dict, pid: str) -> float | None:
         """Tarifin bu ürün için istediği miktar, dolap kaydının kendi biriminde."""
