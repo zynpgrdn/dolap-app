@@ -1,7 +1,7 @@
 """Asistan (chatbot) – POST /chat (#14).
 
 Akış:
-  1. LLM (Groq) kullanıcının cümlesinden SADECE yemek ve malzeme adlarını çıkarır.
+  1. LLM (Gemini ya da Groq) kullanıcının cümlesinden SADECE yemek ve malzeme adlarını çıkarır.
      Tarif uydurmaz, cevap yazmaz.
   2. Malzeme adları ürün kataloğuyla eşleştirilir ("tavuk" -> chicken grubu).
   3. Tarifler veritabanından bulunur; alerjen ve diyet filtresi kodda uygulanır.
@@ -23,8 +23,25 @@ from build_products import GENERIC_GROUPS
 from courses import COURSES
 from text_utils import canonical, tr_lower
 
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-DEFAULT_MODEL = "openai/gpt-oss-120b"
+# Modelle konuşan kısım sadece _ask_llm. İkisi de OpenAI uyumlu API kullandığı için
+# fark sadece adres, anahtar ve model adı. .env'de LLM_PROVIDER=gemini / groq
+# yazılmazsa Gemini kullanılır (sadece GROQ_API_KEY doluysa Groq).
+PROVIDERS = {
+    "gemini": {
+        "name": "Gemini",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "key_env": "GEMINI_API_KEY",
+        "model_env": "GEMINI_MODEL",
+        "default_model": "gemini-flash-lite-latest",
+    },
+    "groq": {
+        "name": "Groq",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "key_env": "GROQ_API_KEY",
+        "model_env": "GROQ_MODEL",
+        "default_model": "openai/gpt-oss-120b",
+    },
+}
 MAX_RESULTS = 5
 CANDIDATES = 300       # sıralamadan önce bakılan en fazla tarif
 NO_EXPIRY = 10_000      # main.py'deki ile aynı: SKT'si başlamamış ürün
@@ -56,16 +73,28 @@ class LLMError(Exception):
 
 # ---------- 1. Mesajı çözümle ----------
 
+def _provider() -> dict:
+    chosen = (os.getenv("LLM_PROVIDER") or "").strip().lower()
+    if not chosen:
+        # Varsayılan Gemini; sadece Groq anahtarı varsa Groq
+        only_groq = os.getenv("GROQ_API_KEY") and not os.getenv("GEMINI_API_KEY")
+        chosen = "groq" if only_groq else "gemini"
+    if chosen not in PROVIDERS:
+        raise LLMError(f"LLM_PROVIDER '{chosen}' bilinmiyor (gemini ya da groq olmalı).")
+    return PROVIDERS[chosen]
+
+
 def _ask_llm(message: str) -> dict:
-    key = os.getenv("GROQ_API_KEY")
+    p = _provider()
+    key = (os.getenv(p["key_env"]) or "").strip()
     if not key:
-        raise LLMError("GROQ_API_KEY .env dosyasında yok.")
+        raise LLMError(f"{p['key_env']} .env dosyasında yok.")
     try:
         r = requests.post(
-            GROQ_URL,
+            p["url"],
             headers={"Authorization": f"Bearer {key}"},
             json={
-                "model": os.getenv("GROQ_MODEL") or DEFAULT_MODEL,
+                "model": os.getenv(p["model_env"]) or p["default_model"],
                 "messages": [
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": message},
@@ -76,11 +105,11 @@ def _ask_llm(message: str) -> dict:
             timeout=20,
         )
     except requests.RequestException as e:
-        raise LLMError(f"Groq'a bağlanılamadı: {e}") from e
+        raise LLMError(f"{p['name']}'a bağlanılamadı: {e}") from e
     if r.status_code == 429:
-        raise LLMError("Groq kullanım sınırı doldu (429).")
+        raise LLMError(f"{p['name']} kullanım sınırı doldu (429).")
     if r.status_code != 200:
-        raise LLMError(f"Groq hatası {r.status_code}: {r.text[:200]}")
+        raise LLMError(f"{p['name']} hatası {r.status_code}: {r.text[:300]}")
     content = r.json()["choices"][0]["message"]["content"] or ""
     return _parse_json(content)
 
