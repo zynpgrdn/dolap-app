@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import math
 import os
 import re
 import secrets
@@ -18,7 +19,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from typing import Annotated
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from amounts import convert, recipe_amounts
 from courses import COURSE_PAIRS
@@ -46,6 +47,10 @@ DIETS = {"none", "vegetarian", "vegan"}
 db = MongoClient(MONGO_URI, tz_aware=True)[DB_NAME]
 users = db["users"]
 users.create_index("email", unique=True)
+# Hatalı giriş sayacı (H09). Kayıt yoksa da sayılır, böylece kilitlenme
+# "bu e-posta kayıtlı" bilgisini sızdırmaz. 1 gün dokunulmayan kayıt silinir.
+login_attempts = db["login_attempts"]
+login_attempts.create_index("last_at", expireAfterSeconds=24 * 3600)
 products = db["products"]
 
 app = FastAPI(title="DolApp API")
@@ -257,15 +262,59 @@ def register(body: RegisterRequest, background: BackgroundTasks):
     return {"token": create_token(str(result.inserted_id)), "user": user_to_json(user)}
 
 
+# ---------- Hatalı giriş sınırı (H09) ----------
+MAX_LOGIN_FAILS = 5        # bu kadar yanlış şifreden sonra...
+LOGIN_LOCK_MINUTES = 5     # ...e-posta bu kadar dakika kilitlenir
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def check_login_lock(email: str) -> None:
+    """Kilitliyse 429: "Çok fazla hatalı deneme. 4 dakika sonra tekrar dene." """
+    doc = login_attempts.find_one({"_id": email})
+    locked_until = doc and doc.get("locked_until")
+    if not locked_until:
+        return
+    left = (_utc(locked_until) - datetime.now(timezone.utc)).total_seconds()
+    if left > 0:
+        minutes = max(1, math.ceil(left / 60))
+        raise HTTPException(status_code=429,
+                            detail=f"Çok fazla hatalı deneme. {minutes} dakika sonra tekrar dene.")
+
+
+def record_login_fail(email: str) -> None:
+    """Hatayı sayar; sınıra ulaşıldıysa kilitler ve hemen 429 döner."""
+    now = datetime.now(timezone.utc)
+    doc = login_attempts.find_one_and_update(
+        {"_id": email},
+        {"$inc": {"fails": 1}, "$set": {"last_at": now}},
+        upsert=True, return_document=ReturnDocument.AFTER,
+    )
+    if doc["fails"] >= MAX_LOGIN_FAILS:
+        login_attempts.update_one({"_id": email}, {"$set": {
+            "fails": 0, "locked_until": now + timedelta(minutes=LOGIN_LOCK_MINUTES)}})
+        raise HTTPException(status_code=429, detail=(
+            f"Çok fazla hatalı deneme. {LOGIN_LOCK_MINUTES} dakika sonra tekrar dene."))
+
+
+def clear_login_fails(email: str) -> None:
+    login_attempts.delete_one({"_id": email})
+
+
 @app.post("/login")
 def login(body: LoginRequest):
+    email = body.email.lower()
+    check_login_lock(email)      # kilitliyken doğru şifre de kabul edilmez
     # 72 bayttan uzun şifre hiçbir hesabın şifresi olamaz; bcrypt'e sormadan
     # aynı mesajı dön, yoksa bcrypt hata verip sunucu 500 dönüyordu (H06).
-    if len(body.password.encode("utf-8")) > MAX_PASSWORD_BYTES:
-        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
-    user = users.find_one({"email": body.email.lower()})
+    too_long = len(body.password.encode("utf-8")) > MAX_PASSWORD_BYTES
+    user = None if too_long else users.find_one({"email": email})
     if not user or not bcrypt.checkpw(body.password.encode(), user["password_hash"].encode()):
+        record_login_fail(email)
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
+    clear_login_fails(email)
     return {"token": create_token(str(user["_id"])), "user": user_to_json(user)}
 
 
