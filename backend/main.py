@@ -465,6 +465,23 @@ def update_preferences(body: PreferencesRequest, user: dict = Depends(current_us
     return user_to_json(users.find_one({"_id": user["_id"]}))
 
 
+class DeleteAccountRequest(BaseModel):
+    password: str
+
+
+@app.post("/me/delete")
+def delete_account(body: DeleteAccountRequest, user: dict = Depends(current_user)):
+    """Hesabı ve dolabındaki bütün ürünleri kalıcı olarak siler (E02). Şifre tekrar sorulur."""
+    password = body.password.encode()
+    if len(password) > MAX_PASSWORD_BYTES or not bcrypt.checkpw(password, user["password_hash"].encode()):
+        # 401 değil 400: 401 uygulamada "oturum bitti" anlamına gelir
+        raise HTTPException(status_code=400, detail="Şifre hatalı.")
+    pantry.delete_many({"user_id": user["_id"]})
+    users.delete_one({"_id": user["_id"]})
+    clear_login_fails(user["email"])
+    return {"message": "Hesabın silindi."}
+
+
 @app.get("/catalog")
 def catalog():
     docs = list(products.find({}, {"search_terms": 0}))

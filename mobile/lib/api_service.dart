@@ -129,7 +129,18 @@ class ApiService {
         .timeout(_timeout);
     return _parse(r);
   }
-
+  /// Hesabı ve dolabı kalıcı siler (E02). Şifre yanlışsa ApiException fırlatır.
+  static Future<void> deleteAccount(String password) async {
+    final r = await http
+        .post(
+      Uri.parse('$apiBaseUrl/me/delete'),
+      headers: await _authHeaders(),
+      body: jsonEncode({'password': password}),
+    )
+        .timeout(_timeout);
+    _parse(r);
+    await logout();
+  }
   static Future<String> resendCode() async {
     final r = await http
         .post(Uri.parse('$apiBaseUrl/resend-code'), headers: await _authHeaders())
