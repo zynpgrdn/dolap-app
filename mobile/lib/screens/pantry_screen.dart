@@ -212,7 +212,7 @@ class _PantryScreenState extends State<PantryScreen> {
   Future<void> _restock(Map<String, dynamic> item) async {
     final (defaultAmount, defaultUnit) = defaultQuantity(item);
     final controller = TextEditingController(text: formatAmount(defaultAmount));
-    String unit = kUnits.containsKey(item['unit']) ? item['unit'] : defaultUnit;
+    String unit = defaultUnit;
     final result = await showDialog<(double, String)>(
       context: context,
       builder: (context) {
