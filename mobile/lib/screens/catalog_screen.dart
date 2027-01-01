@@ -62,13 +62,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       final products = List<Map<String, dynamic>>.from(
           (data['products'] as List).map((e) => Map<String, dynamic>.from(e as Map)));
       products.sort((a, b) => _trLower(a['name']).compareTo(_trLower(b['name'])));
+      if (!mounted) return;
       setState(() {
         _categories = categories;
         _products = products;
         _selectedCategory = categories.isNotEmpty ? categories.first['id'] : null;
       });
     } catch (e) {
-      setState(() => _error = errorMessage(e));
+      if (mounted) setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
