@@ -17,7 +17,7 @@ class PantryApi {
     if (body != null) request.body = jsonEncode(body);
 
     final response = await http.Response.fromStream(await request.send().timeout(_timeout));
-    final data = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+    final data = decodeBody(response);
     if (response.statusCode >= 200 && response.statusCode < 300) return data;
     final detail = data is Map ? data['detail'] : null;
     throw ApiException(detail is String ? detail : 'Bir hata oluştu (hata ${response.statusCode}).');

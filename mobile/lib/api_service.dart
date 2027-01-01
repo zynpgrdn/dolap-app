@@ -14,7 +14,15 @@ class ApiException implements Exception {
 
 String errorMessage(Object e) =>
     e is ApiException ? e.message : 'Sunucuya bağlanılamadı. Backend çalışıyor mu?';
-
+/// Cevabı okur. Sunucu çökerse cevap JSON olmaz; bunu bağlantı hatasından ayırır.
+dynamic decodeBody(http.Response r) {
+  if (r.body.isEmpty) return null;
+  try {
+    return jsonDecode(utf8.decode(r.bodyBytes));
+  } on FormatException {
+    throw ApiException('Sunucuda bir hata oluştu, biraz sonra tekrar dene.');
+  }
+}
 class ApiService {
   static const _storage = FlutterSecureStorage();
   static const _tokenKey = 'token';
@@ -25,7 +33,7 @@ class ApiService {
   static Future<void> logout() => _storage.delete(key: _tokenKey);
 
   static Map<String, dynamic> _parse(http.Response r) {
-    final body = r.body.isEmpty ? {} : jsonDecode(utf8.decode(r.bodyBytes));
+    final body = decodeBody(r) ?? {};
     if (r.statusCode >= 200 && r.statusCode < 300) {
       return Map<String, dynamic>.from(body as Map);
     }
