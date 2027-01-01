@@ -14,8 +14,15 @@ class ApiException implements Exception {
 
 String errorMessage(Object e) =>
     e is ApiException ? e.message : 'Sunucuya bağlanılamadı. Backend çalışıyor mu?';
+
+/// Oturum geçersizse çağrılır; main.dart giriş ekranını açar.
+void Function()? onSessionExpired;
 /// Cevabı okur. Sunucu çökerse cevap JSON olmaz; bunu bağlantı hatasından ayırır.
 dynamic decodeBody(http.Response r) {
+  // Girişteki "şifre hatalı" da 401 döner ama onda token gönderilmez
+  if (r.statusCode == 401 && r.request?.headers['Authorization'] != null) {
+    onSessionExpired?.call();
+  }
   if (r.body.isEmpty) return null;
   try {
     return jsonDecode(utf8.decode(r.bodyBytes));

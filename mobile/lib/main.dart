@@ -6,7 +6,22 @@ import 'navigation.dart';
 import 'screens/login_screen.dart';
 import 'theme.dart';
 
-void main() => runApp(const DolApp());
+final _navigatorKey = GlobalKey<NavigatorState>();
+
+void main() {
+  onSessionExpired = _goToLogin;
+  runApp(const DolApp());
+}
+
+/// Oturum süresi dolunca: token silinir, giriş ekranı açılır.
+Future<void> _goToLogin() async {
+  if (await ApiService.readToken() == null) return; // aynı anda gelen ikinci hata
+  await ApiService.logout();
+  _navigatorKey.currentState?.pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (_) => false,
+  );
+}
 
 class DolApp extends StatelessWidget {
   const DolApp({super.key});
@@ -14,6 +29,7 @@ class DolApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'DolApp',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
