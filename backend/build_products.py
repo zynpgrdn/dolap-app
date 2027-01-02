@@ -43,7 +43,8 @@ CATEGORIES = [
     ("spices", "Baharatlar", None, "🌶️", 11, "packaged", 365, [], []),
     ("sauces", "Sos & Salça", None, "🥫", 12, "packaged", 30, [], []),
     ("baking", "Pastacılık", None, "🧁", 13, "packaged", 180, [], []),
-    ("other", "Diğer", None, "🧺", 14, "packaged", 7, [], []),
+    ("drinks", "İçecek", None, "🥤", 14, "packaged", 3, [], []),
+    ("other", "Diğer", None, "🧺", 15, "packaged", 7, [], []),
     ("basics", "Temel", None, "", 99, "packaged", None, [], []),
 ]
 
@@ -155,7 +156,7 @@ _PLANT_MILKS = ["hindistan cevizi sütü", "badem sütü", "soya sütü", "yulaf
                 "fındık sütü"]
 NOT_ALLERGEN = {
     "gluten": ["mısır unu", "pirinç unu", "nohut unu", "karabuğday unu", "hindistan cevizi unu",
-               "badem unu", "fındık unu"],
+               "badem unu", "fındık unu", "tost kaşarı", "tost peyniri"],
     "lactose": _PLANT_MILKS + ["hindistan cevizi kreması", "hindistan cevizi yoğurdu"],
     "dairy": _PLANT_MILKS + ["hindistan cevizi kreması", "hindistan cevizi yoğurdu"],
     "walnut": ["hindistan cevizi"],
@@ -164,6 +165,69 @@ NOT_ALLERGEN = {
     "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel",
              "sebze bulyon", "mantar bulyon"],
 }
+
+# ---- V04: "Diğer"de kalan ürünlerin kategorileri (2 Ocak 2027 listesinden) ----
+_MORE_CATEGORY = {
+    "drinks": ["maden suyu", "soda", "gazoz", "kola", "fanta", "sprite", "limonata", "şalgam suyu",
+               "çay", "siyah çay", "yeşil çay", "demlenmiş çay", "çay demi", "ıhlamur", "salep",
+               "hibiskus", "matcha", "meyve suyu", "karışık meyve suyu", "efnan bitkisel karışım"],
+    "greens": ["ebegümeci", "tarhun", "karnıyarık otu", "ısırgan", "ısırgan otu", "madımak",
+               "şevketi bostan", "arapsaçı", "iceberg", "lolorosso", "göbek salata", "salata",
+               "karışık salata", "karışık ot", "taze yaprak", "salamura yaprak", "ışgın", "işkin"],
+    "vegetables": ["soya filizi", "mevsim sebzeleri", "balkabağı", "ravent", "şalgam",
+                   "sushi yosunu", "nori"],
+    "fruits": ["karışık meyve", "taze meyve", "kumkuat", "ejder meyvesi", "avocado", "lime",
+               "kelek", "koruk"],
+    "spices": ["karnıyarık otu tozu", "salata tozu", "kajun", "garam masala", "chili",
+               "tatlı pulbiber", "haspir", "çemen", "fajita", "gül", "lavanta"],
+    "sauces": ["sebze suyu", "koruk suyu", "sriracha", "wasabi", "knorr", "chili sos",
+               "salata sosu"],
+    # "çay"/"salata" kelimesi ölçü ve sos adlarını kapmasın (en uzun eşleşme kazanır)
+    "basics": ["çay bardağı", "çay bardağına", "çay bardağının", "çay kaşığı", "çay kaşığının"],
+    "baking": ["gül suyu", "vanilya", "kuvertür", "bitter kuvertür", "bitter karışık",
+               "sütlü bitter karışık", "karamel", "beze", "bonibon", "marshmallow", "jöle",
+               "pandispanya", "şanti", "şanti tozu", "kakaolu şanti", "kakaolu kremşanti",
+               "krem tartar", "nuga", "raffaello", "marzipan", "fındıklı draje", "toffifee",
+               "oreo", "çokokrem", "lotus", "lotus kremi", "paradies creme", "paradiscreme",
+               "creme ole", "monk meyve tatlandırıcısı", "keçiboynuzu özü", "gül lokumu", "petibeurre"],
+    "breakfast": ["akçaağaç şurubu"],
+    "grains": ["gnocchi", "lazanya", "yaprak lazanya", "penne", "tortellini", "fettucine",
+               "fettuccine", "burçak", "çiğ köfte"],
+    "bakery": ["tost", "kruton", "çubuk kraker"],
+    "nuts": ["kuruyemiş", "gün kurusu", "kenevir", "çedene", "karnıyarık otu tohumu"],
+    "oils": ["sanayağ"],
+    "cheese": ["pınar beyaz", "gorgonzola", "hellim", "izmir tulum", "kolot", "ekşimik",
+               "künefelik"],
+    "dairy": ["buttermilk"],
+    "chicken": ["bıldırcın"],
+    "red-meat": ["köfte", "kaburga", "döner", "jambon", "kemik"],
+    "seafood": ["surimi", "yengeç surimi", "ançüez"],
+}
+for _cat, _kws in _MORE_CATEGORY.items():
+    CATEGORY_KEYWORDS.setdefault(_cat, []).extend(_kws)
+
+# Taşınan ürünlerin alerjen ve hayvansal bilgisi (V06)
+for _tag, _kws in {
+    "gluten": ["gnocchi", "fettucine", "pandispanya", "oreo", "lotus", "tost", "burçak",
+               "petibeurre", "çiğ köfte"],
+    "egg": ["beze", "pandispanya"],
+    "lactose": ["şanti", "buttermilk", "pınar beyaz", "gorgonzola", "hellim", "izmir tulum",
+                "kolot", "ekşimik", "künefelik", "raffaello", "toffifee", "çokokrem", "bonibon"],
+    "hazelnut": ["fındıklı", "toffifee", "çokokrem", "nuga", "kuruyemiş"],
+    "almond": ["marzipan", "raffaello", "kuruyemiş"],
+    "walnut": ["kuruyemiş"],
+    "peanut": ["kuruyemiş"],
+    # balık alerjeni "seafood" kategorisinden gelir (surimi, ançüez yukarıda)
+}.items():
+    ALLERGEN_KEYWORDS[_tag].extend(_kws)
+for _tag, _kws in {
+    "dairy": ["şanti", "buttermilk", "raffaello", "toffifee", "çokokrem", "bonibon"],
+    "egg": ["beze", "pandispanya"],
+    # jelatin içerir
+    "meat": ["kaburga", "döner", "kemik", "bıldırcın", "marshmallow", "jöle"],
+    "fish": ["surimi"],
+}.items():
+    ANIMAL_KEYWORDS[_tag].extend(_kws)
 
 # Ürüne özel gün / saklama (kategorinin varsayılanını ezer)
 OVERRIDES = {
@@ -181,9 +245,207 @@ OVERRIDES = {
     "süt": {"shelf_life_days": 3},
     "domates salçası": {"shelf_life_days": 14},
     "ton balığı": {"shelf_life_days": 2, "storage": "packaged"},
+    # Kuru çay ve bitki çayları, şişe/kutu içecekler açılınca da çabuk bozulmaz
+    "çay": {"shelf_life_days": 365}, "siyah çay": {"shelf_life_days": 365},
+    "yeşil çay": {"shelf_life_days": 365}, "hibiskus": {"shelf_life_days": 365},
+    "ıhlamur": {"shelf_life_days": 365}, "salep": {"shelf_life_days": 180},
+    "matcha": {"shelf_life_days": 180},
 }
 # Ürün olmasını istemediğiniz adlar (rapora bakıp ekleyin)
 IGNORE = {
+    # V07: hiç önerilmeyen tariflerdeki yiyecek olmayan adlar (unmatched_report.csv, 2 Ocak 2027)
+    "toz olarak", "kadardan", "evde yapılmış olan", "litresi haşlama aşamasında",
+    "yıkanıp süzüldüğünde", "kavanozun su", "ağırlık", "eritilip soğutulmuş", "bölgeden", "alıp",
+    "konserveden", "uzunluğunda kesilmiş", "kremanın içinde çözülmüş", "beyazıyla birlikte",
+    "ama ele yapışmayan", "marketten", "eriyip soğutulmuş", "ekle", "gün tazelenmelidir",
+    "sütlü tercih sizin", "tık", "ayrılcak", "liflerine ayrılmış", "metro", "soğuyunca eklenir",
+    "olursa", "koymayabilirsinizde", "beyazı ayrı", "ölçüsüyle", "kabukları soyulup",
+    "kıkırdakları alınmış", "tavanın", "hafifçe", "etin kısmı", "gece suda",
+    "kıvamı koyu azar azar ilave edin", "düz", "ayrılmış", "sıkıştırılmış", "parçalara ayrılmış",
+    "üzerini geçene", "yağ oranlı", "dolgu malzemeleri", "üçgen olanlardan", "tütsülenmiş",
+    "yarısını kullanın", "siz", "julien", "julyen", "bunun yerine", "suda çözülmüş",
+    "salçası tuzluysa daha", "çay bardağını", "yağ içeriği önemsiz", "değilse sıkın",
+    "derisi çıkarılmış", "biri hamura yoğurda", "yoğun kısmı", "gece öncesinden suda",
+    "vaktimiz yoksa", "çekidekleri çıkarılmış", "çok sotelenmiş", "civarında", "açık renk",
+    "tuzu alınmış", "oda sıcaklığın da", "yağını süzün", "kırmızı renk",
+    "gulaş yapacağım derseniz ona göre doğrar", "minik küpler halinde", "beyazı ayrılmış", "yaş",
+    "kişi içindir", "suda beklemiş", "yoksa dörde böl", "eğer ise", "size bağlı", "si",
+    "rendelenerek", "oyduğumuzu", "uçlardan taze", "oda ısında", "her birinden", "kırıklanmış",
+    "milim", "benmari usulü eriterek", "en son konur", "geri kalan", "suyu sürahiye aktarın",
+    "çok küpler halinde", "hamurumuz kulak memesi yumuşaklığına gelene", "gramdı", "çırparken",
+    "olandan", "beyazından", "ufalanmıs", "çok tavsiye etmesem de", "akı dışına",
+    "malzemelerin üzerini parmak geçmesi gerek", "rendeleyip suyunu sıkın", "şişe başı",
+    "borcamın", "bu malzemelerden", "buzdolabında bulunur", "olsa daha iyi olurmuş", "soyun",
+    "parçalar kesin", "taneleri", "süzme yoksa", "katı yerinden kullanın", "yaprak kısmı",
+    "her çeşitten", "kaşığın tersi", "hamuruna", "kendi yaptığım sosu", "birinin akı yüzüne",
+    "bende", "l büyüklükte", "ele yapışırsa daha", "da su", "hamura", "şerbete", "olan unu", "cup",
+    "silik", "yuvarlak formda", "unumuzu", "olarak kullanın", "benmari usulü eritip", "soyulup",
+    "sarısı yüzüne akı içine", "en sona lazım", "koyu kısmından", "tel", "bardaktan sonrasını",
+    "yazdan yapılıp kavanozlara koyduğum", "boyuta bağlı olarak", "un eklenicek",
+    "hamur kendini toparlayana", "ele yapışıyorsa azar azar", "çekilmemiş",
+    "un klasik kurabiye hamuru kıvamında", "un yani",
+    "kabuğuyla birlikte parçalar halinde kesilmiş", "preslenmiş", "fıstığı olmayanlar",
+    "filetosu çıkarılmış", "yuvarlak", "hafif ele yapışan", "istenen", "yeşil uç kısımlarından",
+    "birini yeşil", "poşetin teki", "süzme olursa daha iyi", "geceden suyla ıslatın",
+    "kıvamı sert", "bulgurların üzerini geçmesin", "iç kısımlarından", "sulu", "tabakta kalan yağ",
+    "kişi sayınıza göre", "her unun su alma kapasitesi farklıdır", "diyabetikler",
+    "stevia tatlandırıcı kullanabilirler", "yağ yerine", "kalınlığında kesilmiş",
+    "şeker severlerin isteğine bağlı", "parçaya bölüp", "gün dolapta dinlendiren",
+    "dakika bekletilip", "acısı size kalmış", "kontrol edin", "genelde", "şeker kullanacaksanız",
+    "tahminen", "çıtır olması olması şart", "yarısına", "diğer yarısına", "sarısı hamurun içine",
+    "küpler halinde kesilmiş", "taneleri çıkarıldığında", "tavada rengi dönene kavurun",
+    "çekirdeğini çıkarıp parçaya kesin", "boylarını eşit", "kabaklarınızın boyu", "un hafif",
+    "buzlukta kalıplaşmış haliyle kalıp", "litreden", "kaşıkla yapıyorsanız", "esmer",
+    "beyaz fark etmez", "yaprak tuzuna göre ayarlanır", "her bardağa", "alt tabana",
+    "hurmayı suda", "dakika bekletip", "dondurucuya koymuştum", "eklenir", "ununa göre",
+    "tuzlu ise tuzu koymaya gerek yok", "bu aralar pazarlarda mevcut",
+    "şu aralar pazarlarda mevcut", "bu ölçüler", "içindir", "suyla birlikte", "hamurum", "sapını",
+    "çoğaltabilinir", "boysa", "harras marka", "özellikle yaprak kısımları", "ufaksa",
+    "yemeğe lezzet verir", "tarafıyla", "çekirdekli", "ister", "ister kuru", "su bardağın",
+    "üzeri yağ oranı", "kullandık", "e bölünür", "kalınlıkta", "kabuğu şekilde", "foto",
+    "tercih leibniz", "typ", "kabuğunu soyun", "patlıcanları kaynak", "dakika kaynatın",
+    "en düşük yağ oranlı", "içi", "sütlü tercihinize kalmış", "ihtiyaç olursa", "paketin içinden",
+    "tanesini", "salça oranına göre", "yarı yarıya ikisinden", "akı kenarlarına",
+    "istenilen sayıda", "azar azar eklenir", "kalınlıkta kesin", "ortadan kesin",
+    "olursa daha iyi", "elmaların üstüne", "et pişmemişse", "ye bölünmüş",
+    "bardağın geri kalanı su", "kare olanlardan", "katı kısmından", "sulu tarafı",
+    "ihtiyaca göre artırıp azaltın", "hangisi olursa fark etmez", "ucu şeker", "diri seviyorsanız",
+    "yeterli olacaktır", "paketin üzerindeki ölçütlere göre", "oluyorlar", "damak zevkinize",
+    "sıkılmış", "benimkiler inceydi", "fakat sizler azar azar ilave edin", "efsane lezzet veriyo",
+    "fileto halinde", "yetti", "muhafaza işin buzlukta", "eti form",
+    "yumurtanın beyazı ayrıca yine sarısı", "her un suyu farklı çeker", "bu iç harç ölçüsünden",
+    "şeritler halinde", "hazırladığımız hamurun üçte biri", "taze yoksa kurusundan", "yeter",
+    "bulguru cinsine göre farklılık gösterir", "koyuluğuna siz karar verin", "renklendirme amaçlı",
+    "arzunuza bağlı", "hamur kıvamını olana un", "kararınca su", "yeterli oldu", "aktar",
+    "nalburdan", "küçüktü", "yeterli gelir", "yazdan yaptığım soslarımdan", "çekirdeği çıkarılmış",
+    "küpler halinde", "kez", "sıvı yağda kullanabiliriz", "sade su tercih size kalmış",
+    "bardağı eksik", "kalmış peynirler", "istediğimiz farklı baharatlar", "su daha",
+    "iç kısmından", "tanesi", "eksik gelirse daha ekleyebiliriz", "yazdan yapılanlardan",
+    "boyutu medium", "tercih edin", "kavrulmamıs", "çekirdeklerini çıkartın", "tatlı ekşi olmayan",
+    "çok ise", "harcın", "unu eklemenizde fayda var", "mavi", "incecik", "acı şekilde kesin",
+    "bardaktan birazcık", "tohumlardan", "her birinden yarımı", "robottan geçirip",
+    "pastane usulü", "kalıbınıza göre", "temiz iğne iplik", "yarın kültür mantarı",
+    "tencerede yaş pasta", "salatayı harmanladıktan sonra tadına bakarak",
+    "ayvanın ekşiliğine göre", "rondodan", "ihtiyacı un", "görseldeki", "yoksa vanilya koyun",
+    "marka fark etmez", "çok tatlı seviyorsanız", "halde", "açın topaklanma", "çok doldurmadan",
+    "tamamen haliyle", "yarı yarıya kesilmiş", "ortadan ikiye kesip", "elde edeceği",
+    "kiloluk su bidonu çıktı", "dilimler kesilmiş", "tek kemik olanlardan",
+    "bayat ekmeleri öğütüp", "kulak memesi kıvamına gelene un", "kutulu olanlardan",
+    "baharatlardan", "kıvam arttırıcı", "mini", "pazım baya büyüktü", "kaşığına",
+    "mantıları pişirdiğimiz sudan", "karabiberle", "kasede", "kez çektirdik",
+    "robotta çekilip suyunu sıkarak", "kullanmadık", "size kalmış azaltıp çoğaltmanız mümkün",
+    "adeti", "son aşamada", "kutusu", "dalı", "kaynatılmış", "servis ederken",
+    "şekerli seviyorsanız", "köftenin içine", "şekilde kesilmiş", "sprey", "sarısını",
+    "çok şekerli sevenler", "kontröllü", "tercih size kalmış", "dikkatlice", "her", "kavanoza",
+    "hatta biberler ise", "azaltabilirsinizde", "ama siz", "salçanın tuzuna göre ayarlanır",
+    "oda sıcaklığın", "beyazı hamura girer", "burada", "duru marka", "fıtı derler", "bardağımı",
+    "katı yerinden", "kabuğuyla birlikte", "kerevizim nerdeyse", "vardı", "tatlı size bağlı",
+    "çok acı sevmeyenler", "evde yoksa", "haliyle", "üste", "beyazı üstüne", "tadarak", "bu ölçü",
+    "en kırmızısından", "türkiyedekiler", "olmamış hali", "kullanın bence", "yumurtalarım",
+    "akları arasına", "hamurun içine", "minik olanlardan", "kendinize yapmıyorsanız", "halinde",
+    "taze olması önemli", "hangisi elinizde mevcutsa", "lü paketlerden",
+    "olandan paketin üzerinde", "yazandan alıp", "belki de daha",
+    "peynirinin tuzluysa çok kullanın", "ne o iyi", "ten sonra", "tanesine",
+    "incecik küpler halinde kesilmiş", "çiğ", "dolaptan yeni çıkmış", "taze sıkılmış",
+    "kendinizin yaptığı", "tereyağ köpürmesin diye", "malzemelerim", "minik minik",
+    "çekirdekleri çıkarılmış", "böreğe", "kar", "kabuklarını", "sapları çıkarılmış halde",
+    "bıçakla", "iç harca", "sosuna", "dağ gibi un", "akışkan kıvamlı olucak", "muffin kağıdı",
+    "kadarını", "azaltıp çoğaltabiliriz", "en olanı", "ikiye kesin", "kıyın", "ise daha kulanın",
+    "yumurtanız", "başı", "büyükleri", "şerbet ılıyınca", "toz halinde", "haşlanmamış",
+    "yeterlidir", "gramdır", "siyah olanını tercih edin acı olmaz", "kendi yaptığım", "büyüktü",
+    "ölçüçü", "azaltabiliriz", "ne tatlı istediğinize bağlı", "kare olarak",
+    "börülceler rengini kaybetmesin diye", "şekeri sevenler", "robotta", "suda bekletip",
+    "çekirdeleri çıkarılmış", "kıvam sağlamak adına", "yapmayı tercih ettik",
+    "kare eğer kareler merdane yardımıyla büyütün", "fotodaki tipte",
+    "pudingin arkasındaki tarife göre", "kelepçeli kalıp", "tercih sizin", "çanak",
+    "ahşap dil çubuk", "su oranı daha", "un haline getirilmiş", "su bardaklarım",
+    "milimlik standart", "rendenin tarafı", "tereyağ oda", "sıcaklığında", "genellikle tek kutuda",
+    "düz olsunlar", "yazın dondurduğum", "tercih", "zevkinize göre", "un sonrası",
+    "hepsi", "dış", "gluten içerir", "yaprağı çok açmamış", "paketinde",
+    "hafif tat versin diye", "sayı tamamen size kalmış", "koyu boza kıvamına gelene", "ufaltılmış",
+    "ev salçasıysa ölçüyü azaltın", "kaşar yani", "taze farketmez", "rendeleyip",
+    "biz ikisinide koyarız", "dileyenler su da katabilirler", "kullanılan", "esmer olanını",
+    "videoda yanlışlıkla", "un demişim", "pardon", "garnitür olarak", "un azar azar hamur olucak",
+    "didiklenmiş", "çok aşırı", "yeterliydi", "peynirli olanlardan", "ne ne", "ev", "suyunu sıkın",
+    "arttı", "lu", "acı tatlı farketmez", "nasıl seviyorsanız", "gerektiği takdirde",
+    "kerevize göre ayarlanır", "diğeri", "plastik tel süzgeç", "tahta", "geceden", "eritilip",
+    "akı içine sarısı üstüne", "çeşit çok farketmez", "kare halinde kesilmiş", "susuz", "lb",
+    "lbs", "ortadan bölünmüş", "küçüklük", "ıslatılıp", "tahta çubuk",
+    "beraber yaprakları", "yok ise bu su", "çiçeklerine ayrılmış", "paketlerin yarısı",
+    "eksik gelirse", "pakete göre sütü", "çilekler baya büyüktü", "içerisine", "tk",
+    "şerit", "katmanı", "püre halinde", "ezilmesin", "önce", "çözülmüş olarak", "meyve olarak",
+    "un kıvamına bakarak", "bıçakla küçültülmüş", "çubuklar", "sarısı birlikte", "odasıcaklığında",
+    "paketin üzerindeki miktara göre", "istenildiği", "adetlik", "dondurucuda vardı onu",
+    "bizim yağ", "elinizle küçüktün", "ilave edin herkeste farklıdır", "hamburgere",
+    "ekleyim", "tatlı seviyorsanız", "tümü", "tuzluysa", "salça tuzluysa dikkatli",
+    "kararmış olan", "suyunu süzün", "perde pilav çıkacaktır", "sebzelerin üzerini",
+    "bim de içinde ikili satılan", "konserve olursa", "kavanozun yarısı", "makisu sinisi",
+    "sufle kaseleri", "katı yeri", "eğer hamur toparlanmazsa", "tarifin sıvı gelirse",
+    "celal usta marka", "dörtlü", "katı kıvamda", "suyun içindeyse saat kağıt havluya sarın",
+    "daha kalmıştı", "orijinal tarifte yoktu", "tre su", "sarımsağı ne sevdiğinize bağlı",
+    "hamurun yarısına", "arttırıp", "gece buzdolabında bekletin", "suluboya fırçası",
+    "haşladığımız", "olmazsa olmazı", "her marka un miktarını değiştirir",
+    "döş arasındaki boşluktan", "rendelemiş", "suyu sıkılıp atılmış", "yaptığımız yuvalama",
+    "türde balık", "taneli", "dünden kalan", "kiloluk kaseler", "koyu yeşil kısmı",
+    "ne nede ikisinin arası", "derecelik ısınmış fırına hafif pembeleşene", "çok önemli",
+    "marine edilmiş", "sulu çorbasını yapmak için", "kırmızı tercih ederim", "çok yağ",
+    "oda sıcaklığına", "dökün toparlanana daha", "sucuğunuzun baharatına göre",
+    "kıvamına bakın çok katı", "güveç kap", "idi", "tadına bakarak koyun", "ölçüsüne göre su",
+    "turuncu olandan", "tuzsuz kavrulmamış", "katı hamur", "silmeye", "çok diyenler",
+    "un akışkan karışım olucak", "köpüğü alınmış", "rondadan geçirilmiş olarak derin",
+    "incesinden", "eğer kıvamlı olursa", "koyu yerinden", "siz ne istiyorsanız", "su kap",
+    "kapaklı tava", "keskin bıçak", "yaprak pişirme kağıdı", "robottan çekin", "yoksa onun yerine",
+    "kabart tozu", "pişirme kağıdı", "mllik klasik", "nardan çıktı", "su parmağından şeker",
+    "doğadan marka", "değişsede", "peynirinizin tuzuna da bağlı", "eritip soğumaya bırakın",
+    "un çok", "çekilmemiş olarak", "file marketlerde", "cc ölçülü", "boyutta", "çok koyu",
+    "çok ama dikkat edin", "fırına vermeden önce", "yavaşça", "pul yok", "ya soslar kullanın",
+    "den", "lik ölçüsüyle", "daha güzel", "kağıt pipet", "yumuşaksa", "dk suda bekletin",
+    "evde hazırlanır", "çay bardağının dibine", "parmak kalınlığında su", "eksik gelirse eklenir",
+    "yarısı iç harçta", "buharda pişirip", "parca", "tazesi", "burun", "yapılışı",
+    "sayfamda tarifi var", "kare çikolatadan", "sıra eksik", "dileyen", "kalite un",
+    "kıvamı katımsı olucak pankek kıvamında", "yeni kapaklar", "akını içine kullandığımız",
+    "dış kısımlarından", "istenilen oranda", "kulak memesi kıvamına gelene", "kızartılmış", "mm ø",
+    "siz hangisini tercih ederseniz", "sosu tepsiye döktükten sonra son olarak", "bim",
+    "gibi marketlerde var", "gidin", "çıktı ayıklanan taneler", "su ayrıyeten",
+    "nerdeyse oldu benimki", "yeşil bölgesini sonra", "hamur elde etmeliyiz", "türk",
+    "çok şekerli seviyorsanız", "yapın bu ideal ölçü", "yaprakların tuzuna bakarak koyun",
+    "vazgeçilmez metro marketlerde mevcut", "tercih ederseniz", "şantinin kıvamı cıvık ise",
+    "bardaktan sonrasını ekleyip azaltıp", "salçaya göre", "kiloluk şeffaf bidon", "içinde",
+    "tanesinin", "bendeki yayla marka", "yıkayıp kabuklarını kesip",
+    "çok kabuğunun", "un çok cıvıksa", "un ilavesi gerekecektir", "üzerinde yazan ölçü",
+    "her paketi", "dikkatli ilave edin", "rondodan geçmiş", "yapmak istiyorsanız",
+    "beraber tepsiye alın", "acı seviyorsanız", "limonum küçüktü", "çok hafif", "ayırdığımız",
+    "bardağı belki daha", "hemen hemen", "farklı iç", "bardağı un dikkatli ilave edin", "sıvıya",
+    "azaltıp", "ölçü sizin damak zevkinize kalmış", "yinede koyun", "meyve sıkacağı",
+    "siz sevmenize göre azaltır", "sarı kırmızı yeşil", "kez değiştirilmiş", "havan", "serin",
+    "güneş görmeyen alan gerekli", "duruma göre", "derin tencere", "hepsinden",
+    "kullanacağımız su miktarına göre", "hesabı", "tuzunu", "pet şişeye", "yoksa beyaz kullanın",
+    "koyun hamur olucak", "iç harcına", "pişirme suyuna", "halde su", "tencereye", "kişilik tarif",
+    "pakette verilen ölçülerle yapın", "dökün", "doğranınca", "ma yakındı", "doğranmadan",
+    "çay k", "diğer malzemeler", "lık ölçü", "ovulmus", "un tercih sizin", "amme",
+    "eğer cıvık oldu derseniz", "ne seviyorsanız", "kurabiye poşeti", "hasır ip", "kaşıklar",
+    "olan lahanalardan", "yaprak kullanacaksanız en", "sonradan toparlanan hamura", "açın",
+    "su hamurun", "üzerindeki tarife göre hazırlanır", "gerektiği su", "garnitürleri",
+    "en son üzetine", "e bölün", "ölçüler", "cam ölçüleri", "balon şişirme pompası",
+    "hangi olursa", "isteyen", "çekirdeği ayıtlanmış", "isteyen ilave etsin",
+    "parmak kalınlığında", "çay bardağının yarısında parmak", "sert hamur elde edin",
+    "glazür malzemeleri", "baharatlarını istenilen çeşit",
+    "pişen sarmanın suyu üzerinde kalan yağ", "buzluk poşeti", "videoda yaptığım", "kavanozdu",
+    "acısız olanlardan", "boylardan", "ne kullanıyorsanız", "bıçak", "yeni kapağı",
+    "temiz beyaz renkte tülbent", "damak lezzetinize kalmış", "siz yinede koyun",
+    "su bardağının çeyreği yani", "delikli süzek", "sepet", "beyaz undan çok", "kiloluk", "gece",
+    "yayık makinası", "mutfak pürmüzü", "aynı ölçü", "güneş",
+    "un markasına göre", "ölçümle", "oldu", "serçe parmağınızı soktuğunuzda", "her şey",
+    "sarı dışına", "alırı un", "kulplu olanlardan", "kuplu", "silikon tercih edin",
+    "teflon tavada", "kalan karışımdan", "hamur kulak memesi kıvamda olcak", "mayayı suda eritin",
+    "uzunlardan seçin", "yorgan ipi", "iğne", "cupcake kağıdı", "çile",
+    "temiz kullanılmamış kapak", "bici boyası", "kelepçeli dikdörtgen kalıp", "pinoroble select",
+    "rinin sarısı yüzüne", "yemek kaşığı", "deste",
+    # V05: "Diğer"de kalan yiyecek olmayan adlar (yarım cümle, tarif kalıntısı)
+    "kireç", "gibi", "ayarlanır", "şekilde", "şekere", "size kalmış", "ağız tadınıza göre",
+    "istenilen", "olan", "ne varsa", "biri", "yarısını", "parçalar halinde", "paketlerden",
+    "çatalla", "malzeme", "tabağı", "sotelik", "parmak eksik", "kabuklu", "ev yapımı",
+    "haşlama suyu", "çorbanın suyu", "pişmiş", "buzlar", "buz küpü",
     # Haşlama suyu ürün değil, makarnayı haşlarken zaten oluşur
     "makarnanın suyu", "makarna suyu", "makarnanın haşlama suyu", "makarnanın haşlama suyundan",
     # #15 görsel raporunda bulunan çöp adlar
@@ -307,6 +569,55 @@ def without_possessive(name: str) -> list[str]:
             for b in (base, base[:-1] + _SOFTENED[base[-1]]) if base[-1] in _SOFTENED else (base,):
                 out.append(f"{head} {b}" if head else b)
     return out
+
+def _squash(name: str) -> str:
+    """Yazım farklarını yok sayan anahtar: boşluk, Türkçe harf, çift harf.
+    "tere yağı" / "tereyag" / "terayağ" -> "tereyag" / "terayag"."""
+    return sound_key(name).replace(" ", "")
+
+
+_VOWELS = set("aeiou")
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """a ile b arasında tek harf farkı var mı: bir harf eksik/fazla ya da bir ünlü farklı.
+    Ünsüz değişimi sayılmaz ("kuru"/"kuzu", "harcın"/"tarçın" farklı şeyler)."""
+    if abs(len(a) - len(b)) > 1 or a[:1] != b[:1]:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = j = diff = 0
+    while i < len(a) and j < len(b):
+        if a[i] != b[j]:
+            diff += 1
+            if diff > 1 or (len(a) == len(b) and not {a[i], b[j]} <= _VOWELS):
+                return False
+            if len(a) == len(b):
+                i += 1
+            j += 1
+        else:
+            i += 1
+            j += 1
+    return diff + (len(b) - j) <= 1
+
+
+def typo_match(name: str, products_by_key: dict[str, str]) -> str | None:
+    """Tek tarifte geçen ve ürün olmayan adı yazım hatasıysa bilinen ürüne bağlar.
+
+    products_by_key: _squash(ürün adı) -> ürün adı (en az MIN_RECIPES tarifte geçenler).
+    "sarımısak" -> "sarımsak", "tonbalığı" -> "ton balığı", "terayağ" -> "tereyağı".
+    Sadece tek bir aday varsa ve ad yeterince uzunsa (kısa adlarda tek harf çok şey değiştirir).
+    """
+    keys = {_squash(name)} | {_squash(b) for b in without_possessive(name)}
+    for k in keys:
+        if len(k) >= 4 and k in products_by_key:
+            return products_by_key[k]
+    key = _squash(name)
+    if len(key) < 7:
+        return None
+    hits = {v for k, v in products_by_key.items() if abs(len(k) - len(key)) <= 1 and _one_edit(k, key)}
+    return hits.pop() if len(hits) == 1 else None
+
 
 def build_catalog(counts: Counter, merged_of: dict | None = None) -> list[dict]:
     """merged_of: ürün adı -> ona birleştirilen yazılışlar ("çeri domates" -> ["cherry domates",
@@ -456,11 +767,23 @@ def main():
     # ("tereyağı parçaları" -> "tereyağı", "erken hasat sızma zeytinyağı" -> "zeytinyağı")
     known = sorted((n for n, c in first.items() if c >= FEATURED_MIN and n not in IGNORE),
                    key=len, reverse=True)
+    # 3. tur (V07): tek tarifte geçen ve hiçbir ürünü içermeyen ad yazım hatasıysa ürüne bağlanır
+    products_by_key = {}
+    for n, c in sorted(first.items(), key=lambda x: x[1]):   # aynı anahtarda sık geçen kazanır
+        if c >= MIN_RECIPES and n not in IGNORE and n not in GENERIC_GROUPS:
+            products_by_key[_squash(n)] = n
+    typo_fixed = {}
     counts, resolved_by_recipe = Counter(), {}
     for rid, (names, optional) in per_recipe.items():
         resolved, resolved_optional = [], set()
         for n in names:
-            for x in resolve(n, known):
+            found = resolve(n, known)
+            if found == [n] and first[n] < MIN_RECIPES:
+                if n not in typo_fixed:
+                    typo_fixed[n] = typo_match(n, products_by_key)
+                if typo_fixed[n]:
+                    found = [typo_fixed[n]]
+            for x in found:
                 if x in IGNORE:
                     continue
                 if x not in resolved:
@@ -472,8 +795,14 @@ def main():
         counts.update(resolved)
         resolved_by_recipe[rid] = (resolved, resolved_optional)
 
+    typo_fixed = {k: v for k, v in typo_fixed.items() if v}
+    print(f"Yazım hatası olarak ürüne bağlanan ad: {len(typo_fixed)} (yazim_duzeltme.csv)")
+    with open("yazim_duzeltme.csv", "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["yazilis", "baglandigi_urun"])
+        w.writerows(sorted(typo_fixed.items()))
     merged_of = {}
-    for v, keep in merge.items():
+    for v, keep in {**merge, **typo_fixed}.items():
         merged_of.setdefault(keep, []).append(v)
     docs = build_catalog(counts, merged_of)
     # Önce silip sonra yazmak yerine: yeni ürünler üzerine yazılır (yoksa eklenir),
