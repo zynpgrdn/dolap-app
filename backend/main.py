@@ -206,6 +206,14 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)) ->
 
 
 
+
+def verified_user(user: dict = Depends(current_user)) -> dict:
+    """E-postasını doğrulamış kullanıcı (H08). Doğrulamamışsa 403: uygulama zaten kod
+    ekranında tutuyor, bu kontrol aynı kuralı sunucuda da uygular (Swagger, başka istemci)."""
+    if not user.get("email_verified"):
+        raise HTTPException(status_code=403, detail="Önce e-posta adresini doğrulamalısın.")
+    return user
+
 def optional_user(credentials: HTTPAuthorizationCredentials | None = Depends(optional_bearer)) -> dict | None:
     """Giriş yapılmışsa kullanıcıyı, yapılmamışsa ya da token geçersizse None döndürür."""
     if credentials is None:
@@ -627,6 +635,27 @@ def mark_finished(item: dict) -> None:
         "quantity": 0, "finished": True, "finished_at": datetime.now(timezone.utc)}})
 
 
+# Kullanınca paketi "açılmış" saydığımız birimler (H23). Adet/paket kayıtlarında
+# biri açılınca hepsi açılmış sayılmaz, onlara dokunulmaz.
+OPEN_ON_USE_UNITS = {"g", "kg", "ml", "l"}
+
+
+def open_fields(product: dict | None) -> dict:
+    """Paketi bugün açılmış say: SKT bugünden itibaren ürünün raf ömrü kadar."""
+    days = product["shelf_life_days"] if product else 7
+    return {
+        "opened": True,
+        "opened_at": to_dt(today()),
+        "expires_at": to_dt(today() + timedelta(days=days)),
+    }
+
+
+def opens_on_use(item: dict) -> bool:
+    """Bir kısmı kullanılan kapalı paket (g, kg, ml, L; dondurucuda değil) açılmış sayılır (H23)."""
+    return (item.get("storage") == "packaged" and not item.get("opened")
+            and not item.get("frozen") and item.get("unit") in OPEN_ON_USE_UNITS)
+
+
 def find_own_item(item_id: str, user: dict) -> dict:
     try:
         item = pantry.find_one({"_id": ObjectId(item_id), "user_id": user["_id"]})
@@ -638,13 +667,13 @@ def find_own_item(item_id: str, user: dict) -> dict:
 
 
 @app.get("/pantry")
-def get_pantry(user: dict = Depends(current_user)):
+def get_pantry(user: dict = Depends(verified_user)):
     """Elde olanlar ve en altta bitenler ("finished": true)."""
     return user_pantry(user, include_finished=True)
 
 
 @app.post("/pantry", status_code=201)
-def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
+def add_to_pantry(body: PantryAddRequest, user: dict = Depends(verified_user)):
     product = products.find_one({"_id": body.product_id, "selectable": True})
     if not product or product.get("always_available"):
         raise HTTPException(status_code=404, detail="Ürün katalogda bulunamadı.")
@@ -688,26 +717,21 @@ def add_to_pantry(body: PantryAddRequest, user: dict = Depends(current_user)):
 
 
 @app.post("/pantry/{item_id}/open")
-def open_item(item_id: str, user: dict = Depends(current_user)):
+def open_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     if item["storage"] != "packaged":
         raise HTTPException(status_code=400, detail="Taze ürünlerde 'Açıldı' kullanılmaz.")
     if item["opened"]:
         raise HTTPException(status_code=400, detail="Bu ürün zaten açılmış.")
     product = products.find_one({"_id": item["product_id"]})
-    days = product["shelf_life_days"] if product else 7
-    update = {
-        "opened": True,
-        "opened_at": to_dt(today()),
-        "expires_at": to_dt(today() + timedelta(days=days)),
-    }
+    update = open_fields(product)
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     return pantry_item_to_json(item, product)
 
 
 @app.post("/pantry/{item_id}/thaw")
-def thaw_item(item_id: str, user: dict = Depends(current_user)):
+def thaw_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     if not item.get("frozen"):
         raise HTTPException(status_code=400, detail="Bu ürün dondurucuda değil.")
@@ -720,7 +744,7 @@ def thaw_item(item_id: str, user: dict = Depends(current_user)):
 
 
 @app.post("/pantry/{item_id}/use")
-def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_user)):
+def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(verified_user)):
     """Kullanılan miktarı düşer. Hepsi kullanıldıysa ürün "Bitenler"e geçer ("finished": true)."""
     item = find_own_item(item_id, user)
     remaining = round(item.get("quantity", 1) - body.amount, 3)
@@ -728,19 +752,22 @@ def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_
         mark_finished(item)
         item.update(quantity=0, finished=True, finished_at=datetime.now(timezone.utc))
     else:
-        pantry.update_one({"_id": item["_id"]}, {"$set": {"quantity": remaining}})
-        item["quantity"] = remaining
+        update = {"quantity": remaining}
+        if opens_on_use(item):
+            update |= open_fields(products.find_one({"_id": item["product_id"]}))
+        pantry.update_one({"_id": item["_id"]}, {"$set": update})
+        item.update(update)
     product = products.find_one({"_id": item["product_id"]})
     return {"finished": remaining <= 0, "item": pantry_item_to_json(item, product)}
 
 
 @app.put("/pantry/{item_id}/quantity")
-def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(current_user)):
+def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends(verified_user)):
     """Elde kalan miktarı düzeltir (ör. "1 kg aldım, yarısı kaldı" -> 500 g)."""
     item = find_own_item(item_id, user)
     unit = check_unit(body.unit)
     check_quantity(body.quantity, unit)
-    update = {"quantity": body.quantity, "unit": unit}
+    update = {"quantity": body.quantity, "unit": unit, "finished": False, "finished_at": None}
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     product = products.find_one({"_id": item["product_id"]})
@@ -748,13 +775,13 @@ def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends
 
 
 @app.delete("/pantry/{item_id}", status_code=204)
-def delete_item(item_id: str, user: dict = Depends(current_user)):
+def delete_item(item_id: str, user: dict = Depends(verified_user)):
     item = find_own_item(item_id, user)
     pantry.delete_one({"_id": item["_id"]})
 
 
 @app.get("/alerts")
-def alerts(user: dict = Depends(current_user)):
+def alerts(user: dict = Depends(verified_user)):
     items = user_pantry(user)
     return {
         "expired": [i for i in items if i["expired"]],
@@ -788,7 +815,7 @@ def recipe_summary(r: dict) -> dict:
         "id": r["_id"],
         "title": r["title"],
         "image": r.get("image"),
-        "category": r.get("category"),
+        "category": r.get("category"), "course": r.get("course"),
     }
 
 
@@ -800,7 +827,7 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
     query["allergens"] = {"$exists": True}   # alerjen bilgisi henüz hesaplanmamış tarifler gösterilmez
     total = recipes.count_documents(query)
     docs = (
-        recipes.find(query, {"title": 1, "image": 1, "category": 1})
+        recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1})
         .sort([("title", 1), ("_id", 1)])
         .skip((page - 1) * limit)
         .limit(limit)
@@ -950,7 +977,7 @@ class CookedRequest(BaseModel):
 
 
 @app.post("/recipes/{recipe_id}/cooked")
-def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_user)):
+def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(verified_user)):
     """"Yaptım" (#17): tarifteki miktarlar x porsiyon dolaptan düşülür.
 
     Her ürün için SKT'si en yakın dolap kaydından düşülür; yetmezse aynı ürünün sıradaki
@@ -1010,7 +1037,10 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
                 if left <= 1e-9:
                     break
             else:
-                pantry.update_one(doc, {"$set": {"quantity": remaining}})
+                update = {"quantity": remaining}
+                if opens_on_use(item):
+                    update |= open_fields(products.find_one({"_id": item["product_id"]}))
+                pantry.update_one(doc, {"$set": update})
                 deducted.append({
                     "name": item["name"],
                     "used_text": quantity_text(round(need_here, 2), item["unit"]),
@@ -1023,13 +1053,23 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
     return {"portion": body.portion, "deducted": deducted, "finished": finished, "skipped": skipped}
 
 
+# H24: aynı SKT'de önce yemekler; meze, hamur işi, tatlı, içecek sonra; türü belirsizler en sonda
+MEAL_COURSES = {"main", "soup", "side", "breakfast", "salad"}
+
+
+def _course_tier(course: str | None) -> int:
+    if course in MEAL_COURSES:
+        return 0
+    return 1 if course else 2
+
+
 @app.get("/recommendations")
 def recommendations(
     mode: str = "expiring",
     product_id: str | None = None,
     recipe_id: str | None = None,
     missing_max: int = 0,
-    user: dict = Depends(current_user),
+    user: dict = Depends(verified_user),
 ):
     """Dolaptakilerle yapılabilecek tarifler.
     mode=expiring: SKT'si yaklaşanları kullananlar önce
@@ -1060,6 +1100,7 @@ def recommendations(
         # alanı olmayan (build_products.py'nin henüz işlemediği) tarif "alerjen yok" sayılmasın
         "allergens": {"$exists": True, "$nin": user.get("allergens") or []},
         "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
+        "course": {"$ne": "basics"},   # H24: salça, sos, toz gibi hazırlıklar önerilmez
     }
     pair_order: list[str] = []
 
@@ -1096,8 +1137,11 @@ def recommendations(
 
     def sort_key(x):
         r, soonest, missing = x
-        pair_rank = pair_order.index(r["course"]) if pair_order else 0
-        return (len(missing), pair_rank, soonest, r["title"])
+        n_used = sum(1 for p in r.get("product_ids", []) if p in owned)
+        if pair_order:   # "Yanına ne?": seçilen yemeğe uyan tür sırası önce (COURSE_PAIRS)
+            return (len(missing), pair_order.index(r["course"]), soonest, -n_used, r["title"])
+        # H24: önce SKT; aynı günse yemekler; sonra dolaptan daha çok ürün kullanan tarif
+        return (len(missing), soonest, _course_tier(r.get("course")), -n_used, r["title"])
 
     found.sort(key=sort_key)
     # İki bölüm (tam / eksikli) ayrı ayrı sınırlanır, biri ötekini ekrandan itmesin
@@ -1133,7 +1177,7 @@ class ChatRequest(BaseModel):
 
 
 @app.post("/chat")
-def chat(body: ChatRequest, user: dict = Depends(current_user)):
+def chat(body: ChatRequest, user: dict = Depends(verified_user)):
     # Öneri motorunun dolap bilgisi (#18): elindekiler, SKT'leri, her evde olanlar
     parents = _parents()
     return answer_chat(
