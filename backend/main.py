@@ -627,6 +627,27 @@ def mark_finished(item: dict) -> None:
         "quantity": 0, "finished": True, "finished_at": datetime.now(timezone.utc)}})
 
 
+# Kullanınca paketi "açılmış" saydığımız birimler (H23). Adet/paket kayıtlarında
+# biri açılınca hepsi açılmış sayılmaz, onlara dokunulmaz.
+OPEN_ON_USE_UNITS = {"g", "kg", "ml", "l"}
+
+
+def open_fields(product: dict | None) -> dict:
+    """Paketi bugün açılmış say: SKT bugünden itibaren ürünün raf ömrü kadar."""
+    days = product["shelf_life_days"] if product else 7
+    return {
+        "opened": True,
+        "opened_at": to_dt(today()),
+        "expires_at": to_dt(today() + timedelta(days=days)),
+    }
+
+
+def opens_on_use(item: dict) -> bool:
+    """Bir kısmı kullanılan kapalı paket (g, kg, ml, L; dondurucuda değil) açılmış sayılır (H23)."""
+    return (item.get("storage") == "packaged" and not item.get("opened")
+            and not item.get("frozen") and item.get("unit") in OPEN_ON_USE_UNITS)
+
+
 def find_own_item(item_id: str, user: dict) -> dict:
     try:
         item = pantry.find_one({"_id": ObjectId(item_id), "user_id": user["_id"]})
@@ -695,12 +716,7 @@ def open_item(item_id: str, user: dict = Depends(current_user)):
     if item["opened"]:
         raise HTTPException(status_code=400, detail="Bu ürün zaten açılmış.")
     product = products.find_one({"_id": item["product_id"]})
-    days = product["shelf_life_days"] if product else 7
-    update = {
-        "opened": True,
-        "opened_at": to_dt(today()),
-        "expires_at": to_dt(today() + timedelta(days=days)),
-    }
+    update = open_fields(product)
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     return pantry_item_to_json(item, product)
@@ -728,8 +744,11 @@ def use_item(item_id: str, body: PantryUseRequest, user: dict = Depends(current_
         mark_finished(item)
         item.update(quantity=0, finished=True, finished_at=datetime.now(timezone.utc))
     else:
-        pantry.update_one({"_id": item["_id"]}, {"$set": {"quantity": remaining}})
-        item["quantity"] = remaining
+        update = {"quantity": remaining}
+        if opens_on_use(item):
+            update |= open_fields(products.find_one({"_id": item["product_id"]}))
+        pantry.update_one({"_id": item["_id"]}, {"$set": update})
+        item.update(update)
     product = products.find_one({"_id": item["product_id"]})
     return {"finished": remaining <= 0, "item": pantry_item_to_json(item, product)}
 
@@ -1009,7 +1028,10 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(current_use
                 if left <= 1e-9:
                     break
             else:
-                pantry.update_one(doc, {"$set": {"quantity": remaining}})
+                update = {"quantity": remaining}
+                if opens_on_use(item):
+                    update |= open_fields(products.find_one({"_id": item["product_id"]}))
+                pantry.update_one(doc, {"$set": update})
                 deducted.append({
                     "name": item["name"],
                     "used_text": quantity_text(round(need_here, 2), item["unit"]),
