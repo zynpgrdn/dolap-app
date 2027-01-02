@@ -2,15 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../chat_service.dart';
+import '../theme.dart';
+import '../widgets/floating.dart';
+import '../widgets/food_art.dart';
+import '../widgets/pattern_header.dart';
 import '../widgets/recipe_card.dart';
 import 'recipe_detail_screen.dart';
 
+/// Örnek sorular: (soru, çizim, kart rengi). Tasarımdaki sırayla.
 const _exampleQuestions = [
-  'Elimde yumurta ve domates var, ne yapabilirim?',
-  'Akşam için mercimek çorbası yapmak istiyorum',
-  'Tavukla ne pişirebilirim?',
+  ('Elimde yumurta ve domates var, ne yapabilirim?', 'egg', Color(0xFFFFE9A8)),
+  ('Akşam için mercimek çorbası yapmak istiyorum', 'soup', Color(0xFFFFE3B0)),
+  ('Tavukla ne pişirebilirim?', 'main', Color(0xFFFFD9C7)),
 ];
 
+/// Asistanın rengi: mavi başlık, kullanıcı balonu ve gönder düğmesi.
+const _blue = Color(0xFF14506B);
+
+/// "Asistan" (U14): boşken büyük mavi karşılama, sohbet başlayınca küçük başlık + "Yeni sohbet".
 class AssistantScreen extends StatefulWidget {
   /// Sohbet geçmişi MainShell'de tutulur, böylece sekme değişince kaybolmaz.
   final List<ChatMessage> history;
@@ -74,60 +83,131 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ));
   }
 
+  void _newChat() => setState(_messages.clear);
+
   @override
   Widget build(BuildContext context) {
+    final empty = _messages.isEmpty;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Asistan'),
-        actions: [
-          if (_messages.isNotEmpty)
-            IconButton(
-              tooltip: 'Yeni sohbet',
-              icon: const Icon(Icons.refresh),
-              onPressed: _sending ? null : () => setState(_messages.clear),
-            ),
-        ],
-      ),
       body: Column(
         children: [
-          Expanded(child: _messages.isEmpty ? _buildStarter() : _buildMessages()),
+          empty ? _bigHeader() : _smallHeader(),
+          Expanded(child: empty ? _buildStarter() : _buildMessages()),
           _buildInput(),
         ],
       ),
     );
   }
 
-  /// Sohbet boşken: karşılama ve örnek sorular.
+  /// Sohbet boşken: şef çizimi, "Ne pişirmek istersin?".
+  Widget _bigHeader() {
+    // Kısa ekranda ya da büyük yazıda çizim küçülsün, örnek sorulara yer kalsın
+    final small = MediaQuery.sizeOf(context).height < 700 || MediaQuery.textScalerOf(context).scale(16) > 20;
+    // Klavye açıkken çizimi gizle, yazı alanı ve örnekler görünsün
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return PatternHeader(
+      tone: HeaderTone.blue,
+      radius: 36,
+      sparkles: true,
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+      child: Column(
+        children: [
+          if (!keyboardOpen) ...[
+            Floating(child: FoodArt('chef', size: small ? 96 : 148)),
+            const SizedBox(height: 10),
+          ],
+          Semantics(
+            header: true,
+            child: const Text(
+              'Ne pişirmek istersin?',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 300),
+            child: const Text(
+              'Elindeki malzemeleri ya da canının çektiği yemeği yaz, tarifini bulayım.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, height: 1.4, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Sohbet sırasında: küçük şef, "Asistan", sağda "Yeni sohbet".
+  Widget _smallHeader() {
+    return PatternHeader(
+      tone: HeaderTone.blue,
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 16),
+      child: Row(
+        children: [
+          const FoodArt('chef', size: 54),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: const Text('Asistan',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
+          TextButton(
+            onPressed: _sending ? null : _newChat,
+            style: TextButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: _blue,
+              disabledBackgroundColor: Colors.white.withValues(alpha: 0.6),
+              minimumSize: const Size(44, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: const StadiumBorder(),
+              textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            child: const Text('Yeni sohbet'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Sohbet boşken: örnek sorular, dokununca gönderilir.
   Widget _buildStarter() {
-    final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
       children: [
-        const SizedBox(height: 24),
-        Icon(Icons.chat_bubble_outline, size: 56, color: scheme.primary),
-        const SizedBox(height: 16),
-        Text(
-          'Ne pişirmek istersin?',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall,
+        Semantics(
+          header: true,
+          child: const Text('Şunları sorabilirsin', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         ),
-        const SizedBox(height: 8),
-        const Text(
-          'Elindeki malzemeleri ya da yapmak istediğin yemeği yaz, '
-              'sana uygun tarifleri bulayım.',
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 24),
-        for (final q in _exampleQuestions)
+        const SizedBox(height: 12),
+        for (final (question, art, color) in _exampleQuestions)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton(
-              onPressed: () => _send(q),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Material(
+              color: color,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _send(question),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 68),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
+                    child: Row(
+                      children: [
+                        FoodArt(art, size: 50),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(question,
+                              style: const TextStyle(fontSize: 16, height: 1.3, fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              child: Text(q),
             ),
           ),
       ],
@@ -137,7 +217,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget _buildMessages() {
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
       itemCount: _messages.length + (_sending ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == _messages.length) return const _TypingBubble();
@@ -154,11 +234,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 
   Widget _buildInput() {
+    const radius = BorderRadius.all(Radius.circular(26));
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
               child: TextField(
@@ -167,14 +249,35 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 maxLines: 4,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
-                decoration: const InputDecoration(hintText: 'Bir şey sor…'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                decoration: const InputDecoration(
+                  hintText: 'Bir şey sor',
+                  filled: true,
+                  fillColor: AppColors.surface,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: BorderSide(color: AppColors.border, width: 1.5),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: BorderSide(color: _blue, width: 2),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            IconButton.filled(
+            const SizedBox(width: 10),
+            IconButton(
               tooltip: 'Gönder',
               onPressed: _sending ? null : () => _send(),
-              icon: const Icon(Icons.send),
+              style: IconButton.styleFrom(
+                backgroundColor: _blue,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: _blue.withValues(alpha: 0.5),
+                disabledForegroundColor: Colors.white,
+                fixedSize: const Size(52, 52),
+              ),
+              icon: const Icon(Icons.send_rounded, size: 22),
             ),
           ],
         ),
@@ -183,7 +286,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   }
 }
 
-/// Tek bir mesaj balonu: kullanıcınınki sağda yeşil, asistanınki solda beyaz.
+/// Tek bir mesaj balonu: kullanıcınınki sağda mavi, asistanınki solda beyaz.
 class _Bubble extends StatelessWidget {
   final String text;
   final bool fromUser;
@@ -191,29 +294,28 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.75),
       decoration: BoxDecoration(
-        color: fromUser ? scheme.primary : Colors.white,
+        color: fromUser ? _blue : AppColors.surface,
         borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(16),
-          topRight: const Radius.circular(16),
-          bottomLeft: Radius.circular(fromUser ? 16 : 4),
-          bottomRight: Radius.circular(fromUser ? 4 : 16),
+          topLeft: const Radius.circular(20),
+          topRight: const Radius.circular(20),
+          bottomLeft: Radius.circular(fromUser ? 20 : 6),
+          bottomRight: Radius.circular(fromUser ? 6 : 20),
         ),
       ),
       child: Text(
         text,
-        style: TextStyle(color: fromUser ? scheme.onPrimary : scheme.onSurface),
+        style: TextStyle(fontSize: 16, height: 1.4, color: fromUser ? Colors.white : AppColors.ink),
       ),
     );
   }
 }
 
-/// Asistan cevap hazırlarken görünen balon.
+/// Asistan cevap hazırlarken: sallanan küçük şef + "Düşünüyorum…".
 class _TypingBubble extends StatelessWidget {
   const _TypingBubble();
 
@@ -221,20 +323,30 @@ class _TypingBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-            SizedBox(width: 10),
-            Text('Düşünüyorum…'),
-          ],
+      child: Semantics(
+        liveRegion: true,
+        label: 'Asistan düşünüyor',
+        excludeSemantics: true,
+        child: Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(20),
+              topRight: Radius.circular(20),
+              bottomLeft: Radius.circular(6),
+              bottomRight: Radius.circular(20),
+            ),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Floating(period: Duration(milliseconds: 1200), child: FoodArt('chef', size: 36)),
+              SizedBox(width: 10),
+              Text('Düşünüyorum…', style: TextStyle(fontSize: 15, color: AppColors.inkSoft)),
+            ],
+          ),
         ),
       ),
     );
@@ -249,13 +361,13 @@ class _RecipeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(top: 8),
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.85),
-        child: RecipeCard(
-          title: recipe.title,
-          course: recipe.course,
-          missing: recipe.missing,
-          onTap: onTap,
-        ),
-      );
+    margin: const EdgeInsets.only(top: 12),
+    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.9),
+    child: RecipeCard(
+      title: recipe.title,
+      course: recipe.course,
+      missing: recipe.missing,
+      onTap: onTap,
+    ),
+  );
 }
