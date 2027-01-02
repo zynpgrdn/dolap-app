@@ -1052,6 +1052,16 @@ def cooked(recipe_id: str, body: CookedRequest, user: dict = Depends(verified_us
     return {"portion": body.portion, "deducted": deducted, "finished": finished, "skipped": skipped}
 
 
+# H24: aynı SKT'de önce yemekler; meze, hamur işi, tatlı, içecek sonra; türü belirsizler en sonda
+MEAL_COURSES = {"main", "soup", "side", "breakfast", "salad"}
+
+
+def _course_tier(course: str | None) -> int:
+    if course in MEAL_COURSES:
+        return 0
+    return 1 if course else 2
+
+
 @app.get("/recommendations")
 def recommendations(
     mode: str = "expiring",
@@ -1089,6 +1099,7 @@ def recommendations(
         # alanı olmayan (build_products.py'nin henüz işlemediği) tarif "alerjen yok" sayılmasın
         "allergens": {"$exists": True, "$nin": user.get("allergens") or []},
         "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
+        "course": {"$ne": "basics"},   # H24: salça, sos, toz gibi hazırlıklar önerilmez
     }
     pair_order: list[str] = []
 
@@ -1125,8 +1136,11 @@ def recommendations(
 
     def sort_key(x):
         r, soonest, missing = x
-        pair_rank = pair_order.index(r["course"]) if pair_order else 0
-        return (len(missing), pair_rank, soonest, r["title"])
+        n_used = sum(1 for p in r.get("product_ids", []) if p in owned)
+        if pair_order:   # "Yanına ne?": seçilen yemeğe uyan tür sırası önce (COURSE_PAIRS)
+            return (len(missing), pair_order.index(r["course"]), soonest, -n_used, r["title"])
+        # H24: önce SKT; aynı günse yemekler; sonra dolaptan daha çok ürün kullanan tarif
+        return (len(missing), soonest, _course_tier(r.get("course")), -n_used, r["title"])
 
     found.sort(key=sort_key)
     # İki bölüm (tam / eksikli) ayrı ayrı sınırlanır, biri ötekini ekrandan itmesin
