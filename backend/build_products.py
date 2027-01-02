@@ -10,6 +10,7 @@ Kuralları veya ALIASES'ı (text_utils.py) değiştirince tekrar çalıştırman
 import csv
 import os
 import re
+import sys
 from collections import Counter
 
 from dotenv import load_dotenv
@@ -684,7 +685,58 @@ def display_name(name: str) -> str:
     return first + name[1:]
 
 
+# --deneme ile çalışınca kontrol edilir: (ürün adı, beklenen kategori, olması gereken etiketler,
+# olmaması gereken etiketler). Etiketler alerjen ya da "hayvansal:..." olabilir.
+CHECKS = [
+    ("dövme", None, {"gluten"}, set()),
+    ("kemalpaşa tatlısı", None, {"gluten", "egg", "lactose"}, set()),
+    ("spagetti", None, {"gluten"}, set()),
+    ("kedi dili", None, {"gluten", "egg"}, set()),
+    ("yulaf sütü", "plant-milk", {"gluten"}, {"lactose"}),
+    ("badem sütü", "plant-milk", {"almond"}, {"lactose", "hayvansal:dairy"}),
+    ("soya sütü", "plant-milk", {"soy"}, {"lactose", "hayvansal:dairy"}),
+    ("kefir", "dairy", {"lactose", "hayvansal:dairy"}, set()),
+    ("sütlü çikolata", None, {"lactose", "hayvansal:dairy"}, set()),
+    ("bulyon", None, {"hayvansal:meat"}, set()),
+    ("tavuk bulyon", None, {"hayvansal:meat"}, set()),
+    ("sebze bulyon", None, set(), {"hayvansal:meat"}),
+    ("mantı", None, {"gluten", "hayvansal:meat"}, set()),
+    ("yengeç", None, {"hayvansal:fish"}, set()),
+    ("mercimek köftesi", None, set(), {"hayvansal:meat"}),
+    ("tost kaşarı", "cheese", {"lactose"}, {"gluten"}),
+    ("maden suyu", "drinks", set(), set()),
+    ("soda", "drinks", set(), set()),
+    ("çay", "drinks", set(), set()),
+    ("ebegümeci", "greens", set(), set()),
+    ("gül suyu", "baking", set(), set()),
+    ("marshmallow", None, {"hayvansal:meat"}, set()),
+    ("su", "basics", set(), set()),
+    ("tuz", "basics", set(), set()),
+]
+
+
+def run_checks() -> int:
+    errors = 0
+    for name, cat, must, must_not in CHECKS:
+        c, a, an = classify(name)
+        tags = set(a) | {f"hayvansal:{x}" for x in an}
+        problems = []
+        if cat and c != cat:
+            problems.append(f"kategori {c}, beklenen {cat}")
+        if must - tags:
+            problems.append(f"eksik: {', '.join(sorted(must - tags))}")
+        if must_not & tags:
+            problems.append(f"olmamalı: {', '.join(sorted(must_not & tags))}")
+        errors += bool(problems)
+        print(f"  [{'HATA' if problems else 'OK'}] {name}" + (f": {'; '.join(problems)}" if problems else ""))
+    return errors
+
+
 def main():
+    # --deneme: veritabanına hiçbir şey yazmaz; ne olacağını hesaplayıp gösterir
+    dry = "--deneme" in sys.argv
+    if dry:
+        print("DENEME: veritabanına yazılmayacak.\n")
     load_dotenv()
     db = MongoClient(os.getenv("MONGO_URI"), tz_aware=True)[os.getenv("DB_ADI", "dolap_app")]
     recipes, products = db["recipes"], db["products"]
@@ -808,12 +860,21 @@ def main():
     # Önce silip sonra yazmak yerine: yeni ürünler üzerine yazılır (yoksa eklenir),
     # eskiler ancak hepsi yazıldıktan sonra silinir. Arada bağlantı koparsa katalog
     # boş kalmaz; eski ve yeni ürünler karışık durur, betik tekrar çalışınca düzelir.
-    products.bulk_write([ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in docs], ordered=False)
-    removed = products.delete_many({"_id": {"$nin": [d["_id"] for d in docs]}}).deleted_count
-    if removed:
-        print(f"Artık kullanılmayan {removed} ürün silindi.")
-    products.create_index("parent")
-    products.create_index("search_terms")
+    new_ids = [d["_id"] for d in docs]
+    if dry:
+        old_ids = set(products.distinct("_id"))
+        gone = old_ids - set(new_ids)
+        print(f"Katalogdan kalkacak ürün: {len(gone)}, yeni eklenecek ürün: {len(set(new_ids) - old_ids)}")
+        orphans = list(db["pantry"].find({"product_id": {"$in": list(gone)}}, {"product_id": 1}))
+        print(f"Dolabında kalkacak ürün olan kayıt: {len(orphans)}"
+              + (f" ({', '.join(sorted({o['product_id'] for o in orphans}))})" if orphans else ""))
+    else:
+        products.bulk_write([ReplaceOne({"_id": d["_id"]}, d, upsert=True) for d in docs], ordered=False)
+        removed = products.delete_many({"_id": {"$nin": new_ids}}).deleted_count
+        if removed:
+            print(f"Artık kullanılmayan {removed} ürün silindi.")
+        products.create_index("parent")
+        products.create_index("search_terms")
 
     # 3. tur: her tarife ürün id'leri, alerjen, hayvansal içerik ve diyet (#7)
     # İsteğe bağlı malzemeler ayrı tutulur: dolapta olmaları gerekmez, ama alerjen ve
@@ -862,9 +923,10 @@ def main():
             "animal": sorted(animal),
             "diet": diet,
         }}))
-    recipes.bulk_write(updates)
-    recipes.create_index("product_ids")
-    recipes.create_index("diet")
+    if not dry:
+        recipes.bulk_write(updates)
+        recipes.create_index("product_ids")
+        recipes.create_index("diet")
 
     with open("ingredient_report.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -888,6 +950,12 @@ def main():
     print(f"Diyet dağılımı: vegan {diets['vegan']}, vejetaryen {diets['vegetarian']}, "
           f"diğer {diets['none']}")
     print("Ayrıntılı liste: ingredient_report.csv")
+    if dry:
+        by_cat = Counter(d["category"] for d in items)
+        print("\nKategorilere göre ürün: " + ", ".join(f"{CATS[c][1]} {n}" for c, n in by_cat.most_common()))
+        print("\nAlerjen / vegan / kategori kontrolleri:")
+        errors = run_checks()
+        print(f"\n{'Hepsi doğru.' if not errors else f'{errors} HATA var.'} Veritabanına bir şey yazılmadı.")
 
 
 if __name__ == "__main__":
