@@ -20,6 +20,7 @@ class RecipeDetailScreen extends StatefulWidget {
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Map<String, dynamic>? _recipe;
   String? _error;
+  bool _cooking = false; // "Yaptım" isteği sürüyor: düğme kapalı (F04)
 
   @override
   void initState() {
@@ -45,18 +46,21 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       showDragHandle: true,
       builder: (_) => const _PortionSheet(),
     );
-    if (portion == null || !mounted) return;
+    if (portion == null || !mounted || _cooking) return;
 
-    Map<String, dynamic> result;
+    setState(() => _cooking = true);
+    late Map<String, dynamic> result; // try'da atanır; hata olursa catch'te çıkılır
     try {
       result = await PantryApi.cooked(widget.recipeId, portion);
+      await _load(); // dolap işaretleri güncellensin
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage(e))));
       }
       return;
+    } finally {
+      if (mounted) setState(() => _cooking = false);
     }
-    await _load(); // dolap işaretleri güncellensin
     if (!mounted) return;
     final nothing = [result['deducted'], result['finished'], result['skipped']]
         .every((x) => (x as List? ?? []).isEmpty);
@@ -187,9 +191,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _cooked,
-                  icon: const Icon(Icons.check),
-                  label: const Text('Yaptım'),
+                  onPressed: _cooking ? null : _cooked,
+                  icon: _cooking
+                      ? const SizedBox(
+                          width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.check),
+                  label: Text(_cooking ? 'Düşülüyor…' : 'Yaptım'),
                 ),
               ),
             ],
