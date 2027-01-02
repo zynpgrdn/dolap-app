@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../recipes_api.dart';
+import '../widgets/message_view.dart';
+import '../widgets/recipe_card.dart';
 
 import 'recipe_detail_screen.dart';
 import 'recommendations_screen.dart';
@@ -132,8 +134,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
   Widget _buildList() {
     if (_items.isEmpty) {
       if (_loading) return const Center(child: CircularProgressIndicator());
-      if (_error != null) return _ErrorView(message: _error!, onRetry: _loadMore);
-      return const Center(child: Text('Tarif bulunamadı', style: TextStyle(color: Colors.grey)));
+      if (_error != null) return MessageView.error(text: _error!, onRetry: _loadMore);
+      return const MessageView(icon: Icons.search_off, text: 'Tarif bulunamadı');
     }
 
     // Son satır: yükleniyor göstergesi ya da hata
@@ -146,56 +148,15 @@ class _RecipesScreenState extends State<RecipesScreen> {
       itemBuilder: (context, i) {
         if (i == _items.length) {
           return _error != null
-              ? _ErrorView(message: _error!, onRetry: _loadMore)
+              ? MessageView.error(text: _error!, onRetry: _loadMore)
               : const Padding(
                   padding: EdgeInsets.all(16),
                   child: Center(child: CircularProgressIndicator()),
                 );
         }
         final r = _items[i];
-        return _RecipeCard(recipe: r, onTap: () => _openDetail(r));
+        return RecipeCard.fromMap(r, onTap: () => _openDetail(r));
       },
-    );
-  }
-}
-
-class _RecipeCard extends StatelessWidget {
-  final Map<String, dynamic> recipe;
-  final VoidCallback onTap;
-  const _RecipeCard({required this.recipe, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          children: [
-            RecipeImage(url: recipe['image'] as String?, width: 96, height: 96),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    recipe['title'] ?? '',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                  ),
-                  if (recipe['category'] != null) ...[
-                    const SizedBox(height: 4),
-                    Text(recipe['category'], style: const TextStyle(color: Colors.grey)),
-                  ],
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.grey),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -222,28 +183,6 @@ class RecipeImage extends StatelessWidget {
       height: height,
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => placeholder,
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message, textAlign: TextAlign.center),
-            TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-          ],
-        ),
-      ),
     );
   }
 }

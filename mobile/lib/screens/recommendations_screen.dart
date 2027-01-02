@@ -6,21 +6,8 @@ import '../api_service.dart';
 import '../pantry_api.dart';
 import '../recipes_api.dart';
 import 'recipe_detail_screen.dart';
-import 'recipes_screen.dart';
-
-/// Tarif türlerinin ekrandaki adları (backend courses.py → COURSES ile aynı).
-const Map<String, String> kCourseNames = {
-  'main': 'Ana yemek',
-  'soup': 'Çorba',
-  'salad': 'Salata',
-  'side': 'Pilav / Makarna',
-  'meze': 'Meze / Zeytinyağlı',
-  'pastry': 'Hamur işi',
-  'dessert': 'Tatlı',
-  'breakfast': 'Kahvaltılık',
-  'drink': 'İçecek',
-  'basics': 'Ev yapımı temel',
-};
+import '../widgets/message_view.dart';
+import '../widgets/recipe_card.dart';
 
 /// "Ne pişirsem?": dolaptakilerle yapılabilecek tarifler, üç modda (#12).
 ///  1. SKT'si yaklaşanlar: bozulmak üzere olan ürünleri kullanan tarifler önce
@@ -122,9 +109,9 @@ class _IngredientTabState extends State<_IngredientTab> with AutomaticKeepAliveC
   Widget build(BuildContext context) {
     super.build(context);
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return _Message(icon: Icons.cloud_off, text: _error!, onRetry: _load);
+    if (_error != null) return MessageView(icon: Icons.cloud_off, text: _error!, onRetry: _load);
     if (_pantry.isEmpty) {
-      return const _Message(
+      return const MessageView(
         icon: Icons.kitchen,
         text: 'Dolabın boş.\nÖnce Dolabım\'dan ürün ekle.',
       );
@@ -158,7 +145,7 @@ class _IngredientTabState extends State<_IngredientTab> with AutomaticKeepAliveC
         const Divider(height: 1),
         Expanded(
           child: _selected == null
-              ? const _Message(icon: Icons.touch_app, text: 'Yukarıdan bir malzeme seç.')
+              ? const MessageView(icon: Icons.touch_app, text: 'Yukarıdan bir malzeme seç.')
               : _RecommendationList(
                   // Seçim değişince liste baştan yüklensin
                   key: ValueKey(_selected!['product_id']),
@@ -270,7 +257,7 @@ class _SideTabState extends State<_SideTab> with AutomaticKeepAliveClientMixin {
         if (_searching) const LinearProgressIndicator(),
         Expanded(
           child: _results.isEmpty
-              ? const _Message(
+              ? const MessageView(
                   icon: Icons.restaurant_menu,
                   text: 'Yapacağın yemeği ara ve seç.\nYanına uygun çorba, salata, pilav… önerelim.',
                 )
@@ -339,14 +326,14 @@ class _RecommendationListState extends State<_RecommendationList>
   Widget build(BuildContext context) {
     super.build(context);
     final items = _items;
-    if (_error != null) return _Message(icon: Icons.info_outline, text: _error!, onRetry: _fetch);
+    if (_error != null) return MessageView(icon: Icons.info_outline, text: _error!, onRetry: _fetch);
     if (items == null) return const Center(child: CircularProgressIndicator());
     if (items.isEmpty) {
       return RefreshIndicator(
         onRefresh: _fetch,
         child: ListView(children: [
           const SizedBox(height: 80),
-          _Message(icon: Icons.search_off, text: widget.emptyText),
+          MessageView(icon: Icons.search_off, text: widget.emptyText),
         ]),
       );
     }
@@ -429,104 +416,13 @@ class _RecommendationCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final hint = _expiryHint();
-    final course = kCourseNames[recipe['course']];
-    final missing = _missingOf(recipe);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+  Widget build(BuildContext context) => RecipeCard.fromMap(
+        recipe,
+        withStock: true, // eksik yoksa "Hepsi dolabında"
+        hint: _expiryHint(),
+        hintColor: _expiryColor(),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => RecipeDetailScreen(recipeId: recipe['id'], title: recipe['title'] ?? ''),
         )),
-        child: Row(
-          children: [
-            RecipeImage(url: recipe['image'] as String?, width: 96, height: 96),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      recipe['title'] ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                    ),
-                    if (course != null) ...[
-                      const SizedBox(height: 2),
-                      Text(course, style: const TextStyle(color: Colors.grey)),
-                    ],
-                    if (hint != null) ...[
-                      const SizedBox(height: 4),
-                      Row(children: [
-                        Icon(Icons.schedule, size: 16, color: _expiryColor()),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            hint,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: _expiryColor(), fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ]),
-                    ],
-                    if (missing.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Row(children: [
-                        const Icon(Icons.shopping_basket_outlined, size: 16, color: Colors.redAccent),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            'Eksik: ${missing.map((m) => m['name']).join(', ')}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.redAccent),
-                          ),
-                        ),
-                      ]),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const Icon(Icons.chevron_right, color: Colors.grey),
-            const SizedBox(width: 8),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Ortada ikon + açıklama (+ isteğe bağlı "Tekrar dene").
-class _Message extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final VoidCallback? onRetry;
-  const _Message({required this.icon, required this.text, this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Colors.grey),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center),
-            if (onRetry != null) ...[
-              const SizedBox(height: 8),
-              TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }

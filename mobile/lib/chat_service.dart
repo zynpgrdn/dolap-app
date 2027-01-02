@@ -8,7 +8,10 @@ class ChatRecipe {
   final String title;
   final String? subtitle;
   final String? imageUrl;
-  const ChatRecipe({required this.id, required this.title, this.subtitle, this.imageUrl});
+  final String? course;
+  /// Boşsa "Hepsi dolabında", null ise dolap bilgisi yok (U04)
+  final List<String>? missing;
+  const ChatRecipe({required this.id, required this.title, this.subtitle, this.imageUrl, this.course, this.missing});
 }
 
 class ChatReply {
@@ -43,6 +46,10 @@ class ChatService {
               // "Ana yemek · ✓ Malzemeler tamam" / "Çorba · Eksik: soğan" (#18)
               subtitle: (r['note'] ?? r['course_name'] ?? r['category']) as String?,
               imageUrl: r['image'] as String?,
+              course: r['course'] as String?,
+              missing: (r['missing'] as List? ?? const []).isNotEmpty
+                  ? (r['missing'] as List).map((m) => '$m').toList()
+                  : (r['can_make'] == true ? const [] : null),
             ))
         .toList();
     return ChatReply(text: (data['reply'] as String?) ?? '', recipes: recipes);
