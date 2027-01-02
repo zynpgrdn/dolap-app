@@ -42,11 +42,11 @@ class PasswordEye extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: hidden ? 'Şifreyi göster' : 'Şifreyi gizle',
-        color: AppColors.inkSoft,
-        icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-        onPressed: onPressed,
-      );
+    tooltip: hidden ? 'Şifreyi göster' : 'Şifreyi gizle',
+    color: AppColors.inkSoft,
+    icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+    onPressed: onPressed,
+  );
 }
 
 /// Yüklenirken dönen işaret gösteren ana düğme.
@@ -58,10 +58,42 @@ class LoadingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FilledButton(
-        onPressed: loading ? null : onPressed,
-        child: loading
-            ? const SizedBox(
-                height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-            : Text(label),
-      );
+    onPressed: loading ? null : onPressed,
+    child: loading
+        ? const SizedBox(
+        height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+        : Text(label),
+  );
+}
+
+/// Sunucudan gelen hata (ör. "Şifre yanlış"): formun içinde, düğmenin üstünde kırmızı kutuda
+/// kalır. Alttan çıkıp kaybolan bildirim gibi gözden kaçmaz (F08).
+class FormError extends StatelessWidget {
+  final String text;
+  const FormError(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.dangerDark, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style: const TextStyle(
+                    fontSize: 14, height: 1.35, fontWeight: FontWeight.w600, color: AppColors.dangerDark)),
+          ),
+        ],
+      ),
+    ),
+  );
 }

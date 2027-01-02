@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../navigation.dart';
+import '../theme.dart';
+import '../widgets/account_header.dart';
+import '../widgets/labeled_field.dart';
 import 'login_screen.dart';
 
 const allergenLabels = {
@@ -30,6 +33,7 @@ const dietDescriptions = {
   'vegan': 'Hiçbir hayvansal ürün yok (süt, yumurta ve bal dahil)',
 };
 
+/// Tercihler (U13): kayıttan sonra ilk açılışta ve Profil → "Tercihlerini düzenle"de.
 class PreferencesScreen extends StatefulWidget {
   final Map<String, dynamic> user;
   /// true ise profilden düzenlemek için açılmıştır: kaydedince geri döner.
@@ -44,6 +48,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   late final Set<String> _allergens;
   late String _diet;
   bool _saving = false;
+  String? _error; // kaydederken sunucu hatası, düğmenin üstünde kırmızı (F08)
 
   @override
   void initState() {
@@ -53,7 +58,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final user = await ApiService.updatePreferences(
         allergens: _allergens.toList(),
@@ -70,8 +78,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(errorMessage(e))));
+      setState(() => _error = errorMessage(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -88,84 +95,131 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final editing = widget.editing;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.editing ? 'Tercihlerini düzenle' : 'Tercihlerin'),
-        actions: [
-          if (!widget.editing)
-            IconButton(
-              tooltip: 'Çıkış yap',
-              icon: const Icon(Icons.logout),
-              onPressed: _logout,
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (!widget.editing) ...[
-              Text('Hoş geldin ${widget.user['first_name']}!', style: textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              const Text(
-                'Sana uygun tarifleri önerebilmemiz için alerjenlerini ve beslenme tercihini seç. '
-                    'Bunları daha sonra profilinden değiştirebilirsin.',
-              ),
-            ],
-            const SizedBox(height: 24),
-            Text('Alerjenlerin', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilterChip(
-                  label: const Text('Alerjim yok'),
-                  selected: _allergens.isEmpty,
-                  onSelected: (_) => setState(_allergens.clear),
-                ),
-                for (final entry in allergenLabels.entries)
-                  FilterChip(
-                    label: Text(entry.value),
-                    selected: _allergens.contains(entry.key),
-                    onSelected: (selected) => setState(() {
-                      selected ? _allergens.add(entry.key) : _allergens.remove(entry.key);
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            Text('Beslenme tercihin', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            RadioGroup<String>(
-              groupValue: _diet,
-              onChanged: (value) {
-                if (value != null) setState(() => _diet = value);
-              },
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          AccountHeader(
+            tone: HeaderTone.green,
+            art: 'salad',
+            title: editing ? 'Tercihlerin' : 'Hoş geldin ${widget.user['first_name']}!',
+            subtitle: editing
+                ? 'Tarifleri bunlara göre süzüyoruz.'
+                : 'Sana uygun tarifleri önerebilmemiz için iki şey soracağız.',
+            onBack: editing ? () => Navigator.of(context).maybePop() : null,
+            action: editing ? null : HeaderPillButton(label: 'Çıkış yap', onPressed: _logout),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final entry in dietLabels.entries)
-                    RadioListTile<String>(
-                      value: entry.key,
-                      title: Text(entry.value),
-                      subtitle: Text(dietDescriptions[entry.key]!),
-                      contentPadding: EdgeInsets.zero,
+                  _sectionTitle('Alerjenlerin', 'Birden fazla seçebilirsin.'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _chip('Alerjim yok', _allergens.isEmpty, () => setState(_allergens.clear)),
+                      for (final entry in allergenLabels.entries)
+                        _chip(
+                          entry.value,
+                          _allergens.contains(entry.key),
+                              () => setState(() {
+                            _allergens.contains(entry.key)
+                                ? _allergens.remove(entry.key)
+                                : _allergens.add(entry.key);
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  _sectionTitle('Beslenme tercihin', null),
+                  RadioGroup<String>(
+                    groupValue: _diet,
+                    onChanged: (value) {
+                      if (value != null) setState(() => _diet = value);
+                    },
+                    child: Column(
+                      children: [for (final entry in dietLabels.entries) _dietCard(entry.key, entry.value)],
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (!editing)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 16),
+                      child: Text('Bunları daha sonra Profil\'den değiştirebilirsin.',
+                          style: TextStyle(fontSize: 14, color: AppColors.inkSoft)),
+                    ),
+                  if (_error != null) FormError(_error!),
+                  LoadingButton(
+                    label: editing ? 'Kaydet' : 'Kaydet ve devam et',
+                    loading: _saving,
+                    onPressed: _save,
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(widget.editing ? 'Kaydet' : 'Kaydet ve devam et'),
-            ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, String? hint) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        ),
+        if (hint != null)
+          Text(hint, style: const TextStyle(fontSize: 14, color: AppColors.inkSoft)),
+      ],
+    ),
+  );
+
+  /// Alerjen düğmesi: seçiliyse koyu yeşil ve tikli.
+  Widget _chip(String label, bool selected, VoidCallback onTap) => Semantics(
+    selected: selected,
+    button: true,
+    child: TextButton.icon(
+      onPressed: onTap,
+      icon: selected ? const Icon(Icons.check, size: 18) : const SizedBox.shrink(),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 46),
+        padding: EdgeInsets.fromLTRB(selected ? 12 : 16, 0, 16, 0),
+        backgroundColor: selected ? AppColors.primaryDark : AppColors.surface,
+        foregroundColor: selected ? Colors.white : AppColors.ink,
+        side: selected ? null : const BorderSide(color: AppColors.border, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+
+  /// Beslenme seçeneği: beyaz kart, seçiliyse yeşil çerçeve.
+  Widget _dietCard(String key, String label) {
+    final selected = _diet == key;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: selected ? AppColors.successSoft : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: selected ? AppColors.primaryDark : AppColors.border, width: selected ? 2 : 1.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: RadioListTile<String>(
+          value: key,
+          title: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          subtitle: Text(dietDescriptions[key]!, style: const TextStyle(color: AppColors.inkSoft)),
+          contentPadding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
         ),
       ),
     );
