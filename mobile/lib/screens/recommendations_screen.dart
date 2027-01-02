@@ -14,12 +14,15 @@ import '../widgets/recipe_card.dart';
 ///  2. Malzemeye göre: dolaptan seçilen bir ürünü kullanan tarifler
 ///  3. Yanına ne yapsam: seçilen bir tarifin yanına uygun türde tarifler
 class RecommendationsScreen extends StatelessWidget {
-  const RecommendationsScreen({super.key});
+  /// Açılışta seçili sekme: 0 SKT yaklaşan, 1 Malzemeye göre, 2 Yanına ne? (U05)
+  final int initialTab;
+  const RecommendationsScreen({super.key, this.initialTab = 0});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
+      initialIndex: initialTab,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Ne pişirsem?'),
