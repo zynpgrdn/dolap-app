@@ -7,10 +7,33 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 | Koleksiyon | Ne tutar | Kim yazar |
 |---|---|---|
 | `users` | Kullanıcılar, alerjen ve diyet tercihleri | `/register`, `/verify-email`, `/me/preferences` |
-| `products` | Ürün kataloğu: 19 kategori + birkaç yüz ürün (sayı `build_products.py` çıktısında) | `build_products.py` |
+| `products` | Ürün kataloğu: 16 kategori, 5 alt grup ve yaklaşık 1.000 ürün | `build_products.py` |
 | `recipes` | Scrape edilen tarifler (~10.000) | `scrape_recipes.py`, `build_products.py` |
 | `pantry` | Kullanıcıların dolabındaki ürünler | `/pantry` uç noktaları |
-| `scrape_skipped` | Tarif olmadığı için atlanan adresler | `scrape_recipes.py` |
+| `scrape_skipped` | Tekrar çekilmeyecek tarif adresleri | `scrape_recipes.py`, `tekrar_tarif.py` |
+| `login_attempts` | Hatalı giriş sayacı (geçici, 1 gün sonra silinir) | `/login`, `/reset-password` |
+
+### Koleksiyonlar arası bağlantılar
+
+| Alan | Neye bağlı |
+|---|---|
+| `pantry.user_id` | `users._id` |
+| `pantry.product_id` | `products._id` |
+| `products.parent` | `products._id` (kategori ya da alt grup) |
+| `recipes.product_ids`, `recipes.optional_product_ids` | `products._id` |
+
+MongoDB bu bağlantıları kendisi denetlemez. Bu yüzden hesap silinince dolabı da kod siler (`/me/delete`), kopuk kayıt kalıp kalmadığı da `db_kontrol.py` ile kontrol edilir.
+
+### İndeksler
+
+| Koleksiyon | İndeks | Ne için |
+|---|---|---|
+| `users` | `email` (tekil) | Aynı e-postayla ikinci hesap açılamaz |
+| `login_attempts` | `last_at` (TTL, 24 saat) | Eski sayaçlar kendiliğinden silinir |
+| `products` | `parent`, `search_terms` | Kategoriye göre listeleme ve arama |
+| `pantry` | `user_id` + `expires_at` | Bir kullanıcının dolabını SKT sırasıyla getirmek |
+| `recipes` | `title` + `_id` | Tarif listesini hep aynı sırayla sayfalamak |
+| `recipes` | `product_ids`, `diet`, `course` | Öneriler ve süzme |
 
 ### `users`
 
@@ -33,6 +56,7 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 - `email` küçük harfe çevrilerek kaydedilir ve tekildir.
 - `password_hash`: bcrypt. Şifrenin kendisi hiçbir yerde tutulmaz.
 - `verification` sadece e-posta doğrulanana kadar vardır. Kod HMAC-SHA256 ile saklanır, 10 dakika geçerlidir, en fazla 5 deneme hakkı vardır, yeni kod için 60 saniye beklenir.
+- `password_reset`: şifre sıfırlama istendiğinde eklenir, şifre değişince silinir. Yapısı ve kuralları `verification` ile aynıdır.
 - `allergens`: `gluten`, `lactose`, `egg`, `fish`, `shellfish`, `peanut`, `almond`, `hazelnut`, `walnut`, `sesame`, `soy`
 - `diet`: `none` (hepsini yer), `vegetarian`, `vegan`. Tercih ekranı geçilene kadar `null`.
 
@@ -64,8 +88,8 @@ Kategoriler ve ürünler aynı koleksiyonda, bir ağaç olarak durur: kategori �
 | `_id` | Türkçe karaktersiz ad (`Buğday unu` → `bugday-unu`) |
 | `parent` | Bir üstü: kategori ya da alt grup id'si. Kategorilerde `null` |
 | `selectable` | `true` = ürün (dolaba eklenebilir), `false` = kategori / alt grup |
-| `category` | En üstteki kategori: `meat`, `seafood`, `dairy`, `breakfast`, `vegetables`, `fruits`, `grains`, `bakery`, `nuts`, `oils`, `spices`, `sauces`, `baking`, `other`, `basics` |
-| `group` | Alt grup adı (`Tavuk`, `Kırmızı Et`, `Peynir`, `Yeşillik`) ya da `null` |
+| `category` | En üstteki kategori: `meat`, `seafood`, `dairy`, `breakfast`, `vegetables`, `fruits`, `grains`, `bakery`, `nuts`, `oils`, `spices`, `sauces`, `baking`, `drinks`, `other`, `basics` |
+| `group` | Alt grup adı (`Tavuk`, `Kırmızı Et`, `Peynir`, `Bitki sütü`, `Yeşillik`) ya da `null` |
 | `storage` | `fresh`: SKT alış tarihinden başlar. `packaged`: SKT "Açıldı"ya basılınca başlar |
 | `shelf_life_days` | Taze üründe alındıktan, paketlide açıldıktan sonra kaç gün dayanır |
 | `allergens` | Kategoriden gelenler + addan bulunanlar (ör. `dairy` → `lactose`) |
@@ -101,7 +125,7 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 - `allergens`: tüm malzemelerin alerjenleri. Katalogda olmayan malzemelerinki de adından bulunur.
 - `animal`: `meat`, `fish`, `dairy`, `egg`, `honey`.
 - `diet`: tarifi yiyebilecek en kısıtlı beslenme. Et/balık varsa `none`, süt/yumurta/bal varsa `vegetarian`, yoksa `vegan`. Kullanıcı vegan ise sadece `vegan`; vejetaryen ise `vegan` ve `vegetarian` tarifler uygundur.
-- `course`: tarifin türü (#8). `courses.py` önce `category`'ye, bulamazsa başlığa bakarak yazar; bulunamazsa `null`.
+- `course`: tarifin türü (#8). `courses.py` sırayla `category`'ye, başlığa, malzemelere ve ek kelime listesine (`EXTRA_KEYWORDS`) bakarak yazar; bulunamazsa `null`.
 
 | `course` | Ekranda |
 |---|---|
@@ -114,6 +138,7 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
 | `dessert` | Tatlı |
 | `breakfast` | Kahvaltılık |
 | `drink` | İçecek |
+| `basics` | Ev yapımı temel (salça, sos, salamura). Yanına yemek önerilmez |
 
 "Yanına ne yapsam" modunda seçilen tarifin türüne göre önerilecek türler (öncelik sırasıyla). Kodda: `courses.py` → `COURSE_PAIRS`.
 
@@ -144,9 +169,22 @@ Kategori kayıtlarında ayrıca `emoji`, `order` (katalogdaki sırası) ve `hidd
   "expires_at": "2026-11-28T00:00:00Z",
   "quantity": 1.5,           // elde kalan miktar
   "unit": "l",               // adet | paket | g | kg | ml | l
-  "added_at": "2026-11-24T18:42:00Z"
+  "added_at": "2026-11-24T18:42:00Z",
+  "finished": true,          // sadece biten ürünlerde
+  "finished_at": "2026-11-27T19:10:00Z"
 }
 ```
+
+**Şema kuralı:** Bozuk kayıt veritabanına giremez, MongoDB reddeder (`sema_kur.py`).
+
+| Alan | Kural |
+|---|---|
+| `user_id` | zorunlu, `ObjectId` |
+| `product_id` | zorunlu, boş olamaz |
+| `storage` | zorunlu, `fresh` ya da `packaged` |
+| `quantity` | sayı, eksi olamaz |
+| `unit` | `adet`, `paket`, `g`, `kg`, `ml`, `l` |
+| `expires_at` | tarih ya da `null` |
 
 SKT (`expires_at`) kuralları:
 - **Taze ürün:** alış tarihi + `shelf_life_days`.
@@ -161,6 +199,32 @@ Miktar kuralları (#4 kararı, #17'de güncellendi):
 - Miktar 0'a inen ürün silinmez: `finished: true` olur ve Dolabım'ın altında "Bitenler"de görünür. Bitenler önerilerde, SKT uyarılarında ve "Yaptım"da sayılmaz. Aynı ürün yeniden eklenince eski "bitti" kaydı silinir.
 - "Miktarı düzenle" elde kalanı ve birimi düzeltir. Miktar alanı olmadan eklenmiş eski kayıtlar "1 adet" sayılır.
 
+### `login_attempts`
+
+```js
+{ "_id": "ornek@gmail.com", "fails": 3, "last_at": "2027-01-02T13:00:00Z", "locked_until": "..." }
+```
+
+5 hatalı şifreden sonra o e-postayla giriş 5 dakika kilitlenir (429). Kayıtlı olmayan e-postalar da sayılır; böylece bir adresin kayıtlı olup olmadığı buradan anlaşılmaz. Doğru girişte ya da şifre sıfırlanınca kayıt silinir.
+
+## Veritabanı scriptleri
+
+`backend` klasöründe çalıştırılır. Veritabanı ortak olduğu için yazanlardan önce ekibe haber verilir.
+
+| Script | Ne yapar | Veritabanına yazar mı |
+|---|---|---|
+| `db_kontrol.py` | Hatalı ve eksik kayıtları sayar | Hayır |
+| `yedek_al.py` | Koleksiyonları `yedek/` klasörüne indirir (`login_attempts` hariç) | Sadece `yukle` ile |
+| `build_products.py` | Ürün kataloğunu ve tariflerin malzeme, alerjen, diyet bilgisini yeniden kurar | Evet. `--deneme` ile hayır |
+| `courses.py` | Tariflerin türünü yazar | Evet |
+| `match_report.py` | Katalogla eşleşmeyen malzemeleri listeler | Hayır |
+| `listele.py` | "Diğer"deki ürünleri ve türü olmayan tarifleri listeler | Hayır |
+| `pantry_temizle.py` | Sahibi ya da ürünü kalmamış dolap kayıtlarını bulur | Sadece `--uygula` ile |
+| `tekrar_tarif.py` | Birebir aynı tarifleri bulur | Sadece `--uygula` ile |
+| `sema_kur.py` | `pantry` şema kuralını açar | Sadece `--uygula` ile |
+
+Kurallar değişince sıra: `yedek_al.py` → `build_products.py` → `courses.py` → `pantry_temizle.py` → `db_kontrol.py`.
+
 ## Uç noktalar
 
 Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs. 🔒 olanlar `Authorization: Bearer <token>` ister. Token `/login` veya `/register`'dan gelir, 30 gün geçerlidir. Hata cevapları `{"detail": "Türkçe mesaj"}` şeklindedir.
@@ -172,14 +236,19 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 | GET | `/` | | – | `{"status": "ok"}` |
 | POST | `/register` | | `first_name, last_name, email, password` | `{token, user}` (201); kod e-postayla gider |
 | POST | `/login` | | `email, password` | `{token, user}` |
+| POST | `/forgot-password` | | `email` | `{message}`; e-posta kayıtlıysa kod gider, cevap her durumda aynıdır |
+| POST | `/reset-password` | | `email, code, new_password` | `{token, user}` |
 | GET | `/me` | 🔒 | – | `user` |
 | POST | `/verify-email` | 🔒 | `code` (6 hane) | `user` |
 | POST | `/resend-code` | 🔒 | – | `{message}` (60 sn bekleme) |
 | PUT | `/me/preferences` | 🔒 | `allergens: [..], diet` | `user` |
+| POST | `/me/delete` | 🔒 | `password` | `{message}`; hesap ve dolabı kalıcı silinir |
 
 `user` = `{id, first_name, last_name, email, email_verified, allergens, diet, preferences_completed}`
 
 ### Katalog ve dolap
+
+Dolap ve SKT uyarısı uç noktaları doğrulanmış e-posta ister, yoksa 403 döner.
 
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
