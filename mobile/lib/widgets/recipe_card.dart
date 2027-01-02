@@ -1,39 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Bir tarif türünün kartta nasıl görüneceği (U04).
-/// Renkler tasarım panosundaki Tarifler ekranından. U02'de AppColors'a taşınacak,
-/// ikonlar da dolapp-cizimler.zip'teki çizimlerle değişecek.
-class CourseStyle {
-  final String label;
-  final Color background;
-  final Color ink;
-  final IconData icon; // U02'ye kadar çizim yerine
-  const CourseStyle(this.label, this.background, this.ink, this.icon);
-}
+import '../theme.dart';
+import 'food_art.dart';
 
-/// Türlerin adları ve renkleri (backend courses.py → COURSES ile aynı anahtarlar).
-const Map<String, CourseStyle> kCourses = {
-  'main': CourseStyle('Ana yemek', Color(0xFFFFD9C7), Color(0xFF8A2F14), Icons.dinner_dining),
-  'soup': CourseStyle('Çorba', Color(0xFFFFE3B0), Color(0xFF7A4300), Icons.soup_kitchen),
-  'salad': CourseStyle('Salata', Color(0xFFE2F2C4), Color(0xFF4A5A10), Icons.eco),
-  'side': CourseStyle('Pilav / Makarna', Color(0xFFCFE8F3), Color(0xFF14506B), Icons.rice_bowl),
-  'meze': CourseStyle('Meze / Zeytinyağlı', Color(0xFFD5EBCB), Color(0xFF2B5A2A), Icons.tapas),
-  'pastry': CourseStyle('Hamur işi', Color(0xFFF7E0C0), Color(0xFF6B431A), Icons.bakery_dining),
-  'dessert': CourseStyle('Tatlı', Color(0xFFFFDCE6), Color(0xFF86254F), Icons.cake),
-  'breakfast': CourseStyle('Kahvaltılık', Color(0xFFFFE9A8), Color(0xFF6E4B00), Icons.egg_alt),
-  'drink': CourseStyle('İçecek', Color(0xFFFFF0B3), Color(0xFF5F4A00), Icons.local_drink),
-  'basics': CourseStyle('Ev yapımı temel', Color(0xFFEDE7DA), Color(0xFF5A4F3A), Icons.kitchen),
-};
-
-/// Türü belli olmayan tarifler için.
-const kUnknownCourse = CourseStyle('', Color(0xFFE8EDE6), Color(0xFF3F4A3D), Icons.restaurant);
-
-/// Türün ekrandaki adı, bilinmiyorsa null.
-String? courseLabel(String? course) => kCourses[course]?.label;
-
-const _inStockColor = Color(0xFF1F5F24);
-const _missingColor = Color(0xFFA34700);
-const _heartColor = Color(0xFFC62828);
+/// Türün ekrandaki adı ("Çorba"), bilinmiyorsa null. Renk ve çizim theme.dart → CourseStyle'da (U02).
+String? courseLabel(String? course) => CourseStyle.byId[course]?.label;
 
 /// Tarifler, Ne pişirsem? ve Asistan'daki ortak tarif kartı (U04).
 ///
@@ -102,7 +73,7 @@ class RecipeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = kCourses[course] ?? kUnknownCourse;
+    final label = courseLabel(course);
     final missing = this.missing;
     final String? stock = missing == null
         ? null
@@ -111,7 +82,7 @@ class RecipeCard extends StatelessWidget {
             : 'Eksik: ${missing.join(', ')}';
 
     return Material(
-      color: Colors.white,
+      color: AppColors.surface,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -120,15 +91,7 @@ class RecipeCard extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           child: Row(
             children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: style.background,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(style.icon, size: 36, color: style.ink),
-              ),
+              CourseArt(course, size: 68),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -138,11 +101,12 @@ class RecipeCard extends StatelessWidget {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w700),
+                      style: const TextStyle(
+                          fontSize: 16, height: 1.25, fontWeight: FontWeight.w700, color: AppColors.ink),
                     ),
-                    if (style.label.isNotEmpty) ...[
+                    if (label != null) ...[
                       const SizedBox(height: 3),
-                      Text(style.label, style: const TextStyle(fontSize: 13, color: Color(0xFF586156))),
+                      Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft)),
                     ],
                     if (hint != null) ...[
                       const SizedBox(height: 3),
@@ -153,7 +117,7 @@ class RecipeCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: hintColor ?? const Color(0xFF586156),
+                          color: hintColor ?? AppColors.inkSoft,
                         ),
                       ),
                     ],
@@ -166,7 +130,7 @@ class RecipeCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: missing!.isEmpty ? _inStockColor : _missingColor,
+                          color: missing!.isEmpty ? AppColors.primaryDark : AppColors.warning,
                         ),
                       ),
                     ],
@@ -176,7 +140,7 @@ class RecipeCard extends StatelessWidget {
               IconButton(
                 tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
                 onPressed: () => _favorite(context),
-                icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: _heartColor),
+                icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: AppColors.heart),
               ),
             ],
           ),
