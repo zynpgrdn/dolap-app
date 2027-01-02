@@ -89,6 +89,57 @@ COURSE_KEYWORDS = [
                 "dondurucuya", "buzluğa", "tereyağı"]),
 ]
 
+# V08: yukarıdaki kurallar VE malzemeler tür bulamazsa en son buna bakılır. Böylece burada
+# yapılan ekleme, türü zaten bulunmuş tarifleri değiştirmez. Yine ilk eşleşen kazanır.
+EXTRA_KEYWORDS = [
+    # Aşağıdaki genel kelimelere takılıp yanlış türe düşecek olanlar
+    ("pastry", ["halbur hurması", "fesleğenli galette", "yulaflı lavaş", "pişen lavaş", "beypazarı kurusu"]),
+    ("dessert", ["yulaflı bar", "kuruyemiş bar", "elma topları"]),
+    ("meze", ["yoğurtlaması"]),
+    # Yemek değil, hazırlık: kurutma, salamura, peynir/yoğurt yapımı, toz baharat...
+    ("basics", ["salamura", "salamurası", "zeytin yapımı", "zeytin tatlandırma", "tarhana", "tarhanası",
+                "peynir yapımı", "peynir yapılışı", "krem peynir", "dilim peynir", "taze peynir",
+                "köy peyniri", "beyaz peynir", "ev yapımı peynir", "peynir mayası", "lor çökelek",
+                "çökelek yapımı", "mascarpone yapımı", "tereyağ", "yoğurt nasıl", "probiyotik yoğurt",
+                "bebek yoğurdu", "pul biber", "çeşni", "boyası", "yufkası", "nar ekşisi",
+                "koruk ekşisi", "sebze suyu", "badem unu", "file badem", "acı yağ", "sarımsaklı yağ",
+                "konfi", "konfit", "chimmichurri", "dondurucuda", "musakkalık", "nasıl saklanır",
+                "pul domates", "domates kabukları", "şirden", "tofu", "fındık kreması", "jöle", "jölesi",
+                "kışlık şakşuka", "lütenitsa"]),
+    ("drink", ["meyve suyu", "suyundan", "suyu", "konsantre", "konsantresi", "şurubu", "mocktail",
+               "badem sütü", "fındık sütü", "böğürtlenli süt", "tarçınlı süte", "soğuk kahve", "şırası", "kvass",
+               "sütlüshake", "kefir", "çay nasıl", "sübyesi", "karadut özü", "kompostosu"]),
+    ("dessert", ["uyutma", "uyutması", "hurma topları", "hurma", "elmalı toplar", 
+                 "muzlu toplar", "sağlıklı toplar", "sorbe", "galette", "cookie", "waffel", "krokan",
+                 "samsıra", "nutellalı", "nutellotti", "pepeçura", "kisiel", "cocostar", "coco star",
+                 "yoğurt bar", "yoğurt küpleri", "orman meyveli", "dolgulu bar", "fırında elma",
+                 "pikolata", "hapısa", "labneli kayısı"]),
+    ("breakfast", ["yulaf", "yulaflı", "chia", "kuymak", "mıhlama", "mıhlaması", "murtuğa", "akıtma",
+                   "kahvaltı", "kahvaltıya", "kahvaltınızın", "kahvaltıların", "sütlü biber",
+                   "sucuk tava", "kaşar eritme", "peynir sündürme", "yoğurt kasesi",
+                   "soğanlı çökelek", "sürk", "cızlak"]),
+    ("pastry", ["kömbe", "kete", "ketesi", "lavaş", "lavaşı", "kraker", "krakeri", "samosa", "galeta",
+                "gevrek", "simidi", "tartolet", "kolaç", "sandwich", "lakror", "kruton",
+                "krutonlar", "tuzlu rulo", "hamursuz", "çiziviç", "egg-roll"]),
+    ("soup", ["ramen", "harire"]),
+    ("salad", ["salad", "söğüş", "cacığı", "roka", "batırık", "bostana", "teretür"]),
+    ("side", ["spaghetti", "cacio e pepe", "hingel", "hengel", "siron", "biberli aş"]),
+    ("main", ["kokoreç", "kaburga", "mezgit", "midye tava", "dalak", "kuzu kol", "imam bayıldı",
+              "kapuska", "curry", "tantuni", "çiğköfte", "soğanlama", "graten", "fasülye", "tirşik",
+              "beşamelli", "şeyh mualla", "yağlaması", "iskenderimsi", "sinkonta", "löbiye"]),
+    ("meze", ["acuka", "borani", "hibeş", "mutabbal", "manca", "mancası", "mamzana", "skordalia",
+              "carpaccio", "soğan halkası", "tempura", "kuşkonmaz", "deniz börülcesi", "yoğurtlama",
+              "peynir topları", "peynir topu", "peynir ağacı", "burrata", "köz biber",
+              "kapya biber", "domatesli biber", "cevizli biber", "dolgulu biberler", "biber tatar",
+              "kırmızı biber", "bhajileri", "sarımsak güveci", "balkabağı", "bal kabağı", "havuç",
+              "sütlü havuç", "öcce", "bakla", "kerevizli", "yer elması", "domates", "peynirli sebze",
+              "ot tabağı", "avokado kreması", "buyurdi"]),
+    # Atıştırmalıklar
+    ("meze", ["bardak mısır", "süt mısır", "kürdanda mısır", "mısır nasıl", "mısır patlaklı", "kavurga"]),
+    ("dessert", ["bar", "barı", "barlar", "elma kurusu", "kiraz kurusu", "portakal kurusu",
+                 "kuru erik", "kuru incir", "kuru meyve"]),
+]
+
 # Tat anlatan ifadeler türü belirlemez: "Acı Tatlı Soslu Tavuk" tatlı değil, ana yemek
 _FLAVOR_RE = re.compile(
     r"(?<!\w)(?:acı[\s-]+tatlı|tatlı[\s-]+acı|tatlı[\s-]+ekşi|ekşi[\s-]+tatlı|ekşili[\s-]+tatlı"
@@ -97,11 +148,16 @@ _FLAVOR_RE = re.compile(
 
 # Bir kelimenin sonuna gelebilecek ekler (çoğul, iyelik, -li/-lı)
 _SUFFIX = r"(?:ı|i|u|ü|sı|si|su|sü|lar|ler|ları|leri|lı|li|lu|lü)?"
-_PATTERNS = [
-    (course, re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in kws) + r")" + _SUFFIX
-                        + r"(?!\w)"))
-    for course, kws in COURSE_KEYWORDS
-]
+def _compile(table):
+    return [
+        (course, re.compile(r"(?<!\w)(?:" + "|".join(re.escape(k) for k in kws) + r")" + _SUFFIX
+                            + r"(?!\w)"))
+        for course, kws in table
+    ]
+
+
+_PATTERNS = _compile(COURSE_KEYWORDS)
+_EXTRA_PATTERNS = _compile(EXTRA_KEYWORDS)
 
 
 def course_of(text: str | None) -> str | None:
@@ -137,7 +193,7 @@ def course_from_ingredients(product_ids: list[str], animal: list[str]) -> str | 
 def find_course(category: str | None, title: str | None,
                 product_ids: list[str] | None = None,
                 animal: list[str] | None = None) -> tuple[str | None, str]:
-    """Önce kategoriye, sonra başlığa, en son malzemelere bakar. (tür, nereden) döndürür."""
+    """Kategori, başlık, malzemeler, en son EXTRA_KEYWORDS. (tür, nereden) döndürür."""
     course = course_of(category)
     if course:
         return course, "category"
@@ -147,6 +203,10 @@ def find_course(category: str | None, title: str | None,
     course = course_from_ingredients(product_ids, animal)
     if course:
         return course, "ingredients"
+    text = tr_lower(title or "")
+    for course, pattern in _EXTRA_PATTERNS:
+        if pattern.search(text):
+            return course, "extra"
     return None, "none"
 
 
@@ -176,7 +236,7 @@ def main():
         print(f"  {label:20} {by_course[course_id]:5}")
     print(f"  {'(bulunamadı)':20} {by_course[None]:5}  (%{100 * by_course[None] / total:.0f})")
     print(f"\nKategoriden: {by_source['category']}, başlıktan: {by_source['title']}, "
-          f"malzemelerden: {by_source['ingredients']}")
+          f"malzemelerden: {by_source['ingredients']}, ek listeden: {by_source['extra']}")
     if unknown_titles:
         print("\nTürü bulunamayan tariflerden örnekler:")
         for title in sorted(unknown_titles)[:40]:
