@@ -486,12 +486,13 @@ class DeleteAccountRequest(BaseModel):
 
 @app.post("/me/delete")
 def delete_account(body: DeleteAccountRequest, user: dict = Depends(current_user)):
-    """Hesabı ve dolabındaki bütün ürünleri kalıcı olarak siler (E02). Şifre tekrar sorulur."""
+    """Hesabı, dolabındaki bütün ürünleri ve günün menülerini kalıcı olarak siler (E02). Şifre tekrar sorulur."""
     password = body.password.encode()
     if len(password) > MAX_PASSWORD_BYTES or not bcrypt.checkpw(password, user["password_hash"].encode()):
         # 401 değil 400: 401 uygulamada "oturum bitti" anlamına gelir
         raise HTTPException(status_code=400, detail="Şifre hatalı.")
     pantry.delete_many({"user_id": user["_id"]})
+    daily_menus.delete_many({"user_id": user["_id"]})   # U21
     users.delete_one({"_id": user["_id"]})
     clear_login_fails(user["email"])
     return {"message": "Hesabın silindi."}
@@ -1219,6 +1220,117 @@ def recommendations(
             for r, soonest, missing in complete + partial
         ],
     }
+
+# ---------- Günün menüsü (U21) ----------
+
+daily_menus = db["daily_menus"]
+daily_menus.create_index([("user_id", 1), ("date", 1)], unique=True)
+
+# Her gün üç yemek: çorba, ana yemek ve yanına bir şey. Üçüncü tür günden güne değişir.
+MENU_TEMPLATES = [["soup", "main", "side"], ["soup", "main", "salad"], ["soup", "main", "meze"]]
+MENU_MAX_DAYS = 14
+MENU_NO_REPEAT_DAYS = 7    # bir tarif bu kadar gün içinde iki kez seçilmez
+MENU_KEEP_DAYS = 30        # bundan eski menüler silinir
+
+
+def _menu_prefs(user: dict) -> str:
+    """Menünün hangi tercihlerle seçildiği. Tercihler değişince menü yeniden seçilir."""
+    return f"{user.get('diet') or 'none'}|{','.join(sorted(user.get('allergens') or []))}"
+
+
+def _menu_candidates(user: dict, course: str) -> list[dict]:
+    """Bu türden, kullanıcının alerjen ve diyetine uyan, malzemeleri tam eşleşmiş tarifler."""
+    return list(recipes.find({
+        "course": course,
+        "fully_matched": True,
+        "product_ids.0": {"$exists": True},
+        "allergens": {"$exists": True, "$nin": user.get("allergens") or []},
+        "diet": {"$in": DIET_OK[user.get("diet") or "none"]},
+    }, {"title": 1, "product_ids": 1}))
+
+
+def _pick_menu(day: date, pools: dict, have: set, owned: dict, taken: set) -> list[str]:
+    """Günün üç tarifi: her türden eksiği en az, sonra SKT'si en yakın ürünü kullanan tarif.
+    taken'daki (yakın günlerde seçilmiş) tarifler atlanır; seçilenler taken'a eklenir."""
+    picked = []
+    for course in MENU_TEMPLATES[day.toordinal() % len(MENU_TEMPLATES)]:
+        best = None
+        for r in pools.get(course, []):
+            if r["_id"] in taken:
+                continue
+            ids = set(r.get("product_ids", []))
+            used = [owned[p] for p in ids if p in owned]
+            key = (len(ids - have), min(used) if used else NO_EXPIRY, r["title"])
+            if best is None or key < best[0]:
+                best = (key, r["_id"])
+        if best:
+            picked.append(best[1])
+            taken.add(best[1])
+    return picked
+
+
+@app.get("/menu")
+def daily_menu(days: int = 7, user: dict = Depends(verified_user)):
+    """Bugünden başlayarak her gün için üç yemek (U21). Seçilen menü kullanıcı ve gün için
+    kaydedilir, yani her açılışta değişmez. Alerjen ya da diyet değişince bugünün ve sonraki
+    günlerin menüsü yeniden seçilir. Eksikler her istekte dolaba göre yeniden hesaplanır."""
+    if not 1 <= days <= MENU_MAX_DAYS:
+        raise HTTPException(status_code=400, detail=f"days 1 ile {MENU_MAX_DAYS} arasında olmalı.")
+    start = today()
+    dates = [start + timedelta(days=i) for i in range(days)]
+    prefs = _menu_prefs(user)
+
+    daily_menus.delete_many({"user_id": user["_id"],
+                             "date": {"$lt": (start - timedelta(days=MENU_KEEP_DAYS)).isoformat()}})
+    saved = {m["date"]: m for m in daily_menus.find({
+        "user_id": user["_id"],
+        "date": {"$gte": (start - timedelta(days=MENU_NO_REPEAT_DAYS)).isoformat()},
+    })}
+    # Tercihleri eskiyen bugün ve sonrası yeniden seçilecek
+    for d in dates:
+        m = saved.get(d.isoformat())
+        if m and m.get("prefs") != prefs:
+            del saved[d.isoformat()]
+
+    parents = _parents()
+    owned = _owned(user, parents)
+    always = {p["_id"] for p in products.find({"always_available": True}, {"_id": 1})}
+    have = set(owned) | always
+
+    taken = {rid for m in saved.values() for rid in m["recipe_ids"]}
+    pools = None
+    for d in dates:
+        key = d.isoformat()
+        if key in saved:
+            continue
+        if pools is None:   # sadece yeni menü seçilecekse tarifler okunur
+            pools = {c: _menu_candidates(user, c) for t in MENU_TEMPLATES for c in t}
+        doc = {"user_id": user["_id"], "date": key, "prefs": prefs,
+               "recipe_ids": _pick_menu(d, pools, have, owned, taken),
+               "created_at": datetime.now(timezone.utc)}
+        daily_menus.update_one({"user_id": user["_id"], "date": key}, {"$set": doc}, upsert=True)
+        saved[key] = doc
+
+    ids = list({rid for d in dates for rid in saved[d.isoformat()]["recipe_ids"]})
+    docs = {r["_id"]: r for r in recipes.find(
+        {"_id": {"$in": ids}}, {"title": 1, "image": 1, "category": 1, "course": 1, "product_ids": 1})}
+    missing_of = {rid: list(dict.fromkeys(p for p in r.get("product_ids", []) if p not in have))
+                  for rid, r in docs.items()}
+    names = {p["_id"]: p["name"] for p in products.find(
+        {"_id": {"$in": [m for ms in missing_of.values() for m in ms]}}, {"name": 1})}
+
+    out = []
+    for d in dates:
+        dishes = []
+        for rid in saved[d.isoformat()]["recipe_ids"]:
+            r = docs.get(rid)
+            if not r:   # tarif veritabanından silinmişse atla
+                continue
+            dishes.append({**recipe_summary(r),
+                           "missing": [{"id": m, "name": names.get(m, m)} for m in missing_of[rid]]})
+        out.append({"date": d.isoformat(), "weekday": d.isoweekday(), "dishes": dishes})
+    return {"days": out}
+
 
 # ---------- Asistan (#14) ----------
 

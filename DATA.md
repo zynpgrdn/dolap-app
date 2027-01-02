@@ -12,17 +12,20 @@ Veritabanı: MongoDB Atlas, `dolapp` projesi, `dolap_app` veritabanı. Bütün e
 | `pantry` | Kullanıcıların dolabındaki ürünler | `/pantry` uç noktaları |
 | `scrape_skipped` | Tekrar çekilmeyecek tarif adresleri | `scrape_recipes.py`, `tekrar_tarif.py` |
 | `login_attempts` | Hatalı giriş sayacı (geçici, 1 gün sonra silinir) | `/login`, `/reset-password` |
+| `daily_menus` | Kullanıcının her gün için seçilmiş üç yemeği (U21), 30 günden eskisi silinir | `/menu` |
 
 ### Koleksiyonlar arası bağlantılar
 
 | Alan | Neye bağlı |
 |---|---|
 | `pantry.user_id` | `users._id` |
+| `daily_menus.user_id` | `users._id` |
+| `daily_menus.recipe_ids` | `recipes._id` |
 | `pantry.product_id` | `products._id` |
 | `products.parent` | `products._id` (kategori ya da alt grup) |
 | `recipes.product_ids`, `recipes.optional_product_ids` | `products._id` |
 
-MongoDB bu bağlantıları kendisi denetlemez. Bu yüzden hesap silinince dolabı da kod siler (`/me/delete`), kopuk kayıt kalıp kalmadığı da `db_kontrol.py` ile kontrol edilir.
+MongoDB bu bağlantıları kendisi denetlemez. Bu yüzden hesap silinince dolabı ve menüleri de kod siler (`/me/delete`), kopuk kayıt kalıp kalmadığı da `db_kontrol.py` ile kontrol edilir.
 
 ### İndeksler
 
@@ -32,6 +35,7 @@ MongoDB bu bağlantıları kendisi denetlemez. Bu yüzden hesap silinince dolab�
 | `login_attempts` | `last_at` (TTL, 24 saat) | Eski sayaçlar kendiliğinden silinir |
 | `products` | `parent`, `search_terms` | Kategoriye göre listeleme ve arama |
 | `pantry` | `user_id` + `expires_at` | Bir kullanıcının dolabını SKT sırasıyla getirmek |
+| `daily_menus` | `user_id` + `date` (tekil) | Bir kullanıcının bir günü için tek menü |
 | `recipes` | `title` + `_id` | Tarif listesini hep aynı sırayla sayfalamak |
 | `recipes` | `product_ids`, `diet`, `course` | Öneriler ve süzme |
 
@@ -284,6 +288,14 @@ En fazla 3 eksik (#23): `missing_max=1..3` ile zorunlu malzemelerinden en fazla 
 "Yaptım" (#17): `POST /recipes/{id}/cooked`. Her tarif ürünü için dolapta SKT'si en yakın kayıttan düşülür; o yetmezse aynı ürünün sıradaki kaydından devam edilir (1 L + 1 L süt, tarif 1,5 L → ilki biter, ikincide 0,5 L kalır). Grup ürünleri de sayılır (tarif "peynir" istiyor → kaşardan düşülür). Aynı ürün tarifte iki satırda geçse bile ("tavuk" + "tavuk eti") bir kez sayılır. İsteğe bağlı malzemeler düşülmez.
 
 Miktarlar `amounts.py` ile tarif satırından okunur ve dolaptaki birime tahmini çevrilir: `"2 su bardağı un"` → 400 ml → 240 g → 0,24 paket. Okunan biçimler: `1,5` · `1/2` · `½` · `1 ½` · `1 1/2` · `2-3` · `yarım` · `1 buçuk`; ölçüler su/çay bardağı, yemek/çorba/tatlı/çay kaşığı, kase, fincan, L, ml, kg, g, adet, paket, diş, demet, tutam, avuç. "Tepeleme" kaşık 1,5 kat sayılır; "silme", "büyük", "orta boy" gibi sözcükler atlanır. Miktarı yazmayan ya da birimi çevrilemeyen satırlar `skipped`'te neden ile döner.
+
+### Günün menüsü (U21)
+
+| Yöntem | Yol | 🔒 | Gönderilen | Dönen |
+|---|---|---|---|---|
+| GET | `/menu` | 🔒 | `days?` (1–14, varsayılan 7) | `{days: [{date: "2027-01-02", weekday: 1-7 (1 Pazartesi), dishes: [{id, title, image, category, course, missing: [{id, name}]}]}]}` |
+
+Bugünden başlayarak her gün için üç yemek: çorba, ana yemek ve yanına bir şey (pilav/makarna, salata ya da meze; günden güne değişir). Her türden, kullanıcının alerjen ve diyetine uyan ve malzemeleri tam eşleşmiş tarifler arasından eksiği en az olan, eşitse SKT'si en yakın dolap ürününü kullanan seçilir. Bir tarif 7 gün içinde iki kez seçilmez. Seçilen menü `daily_menus`'e kullanıcı ve gün için yazılır, böylece her açılışta değişmez; dolap değişse de menü aynı kalır, sadece `missing` yeniden hesaplanır. Alerjen ya da diyet değişince bugünün ve sonraki günlerin menüsü yeniden seçilir. Bir türden uygun tarif yoksa o gün üçten az yemek gelebilir.
 
 ### Asistan (#14, #18)
 
