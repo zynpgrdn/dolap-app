@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../chat_service.dart';
+import '../widgets/recipe_card.dart';
 import 'recipe_detail_screen.dart';
 
 const _exampleQuestions = [
@@ -240,46 +241,21 @@ class _TypingBubble extends StatelessWidget {
   }
 }
 
-/// Cevabın altındaki tıklanabilir tarif kartı.
+/// Cevabın altındaki tarif kartı: ortak RecipeCard, balon genişliğinde (U04).
 class _RecipeCard extends StatelessWidget {
   final ChatRecipe recipe;
   final VoidCallback onTap;
   const _RecipeCard({required this.recipe, required this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final placeholder = Container(
-      width: 48,
-      height: 48,
-      color: scheme.primaryContainer,
-      child: Icon(Icons.restaurant, color: scheme.onPrimaryContainer),
-    );
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-      child: Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: recipe.imageUrl == null
-                ? placeholder
-                : Image.network(
-              recipe.imageUrl!,
-              width: 48,
-              height: 48,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stack) => placeholder,
-            ),
-          ),
-          title: Text(recipe.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: recipe.subtitle == null ? null : Text(recipe.subtitle!),
-          trailing: const Icon(Icons.chevron_right),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 8),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.85),
+        child: RecipeCard(
+          title: recipe.title,
+          course: recipe.course,
+          missing: recipe.missing,
           onTap: onTap,
         ),
-      ),
-    );
-  }
+      );
 }
