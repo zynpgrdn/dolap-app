@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../api_service.dart';
 import '../navigation.dart';
+import '../theme.dart';
 import '../validators.dart';
+import '../widgets/account_header.dart';
+import '../widgets/labeled_field.dart';
 
 /// Şifremi unuttum (E01).
 /// 1. adım: e-posta yazılır, "Kod gönder".
@@ -93,7 +96,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           .showSnackBar(const SnackBar(content: Text('Şifren değiştirildi')));
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => homeForUser(user)),
-        (_) => false,
+            (_) => false,
       );
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));
@@ -102,22 +105,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
   }
 
-  Widget _button(String label, VoidCallback onPressed) => FilledButton(
-        onPressed: _loading ? null : onPressed,
-        child: _loading
-            ? const SizedBox(
-                height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : Text(label),
-      );
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Şifremi unuttum')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: _codeSent ? _buildResetStep() : _buildEmailStep(),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AccountHeader(
+              tone: HeaderTone.yellow,
+              art: 'mail',
+              title: 'Şifremi unuttum',
+              subtitle: _codeSent ? 'Kodu ve yeni şifreni yaz.' : 'Sana bir kod gönderelim.',
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
+                child: _codeSent ? _buildResetStep() : _buildEmailStep(),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -129,22 +138,25 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Hesabının e-posta adresini yaz. Şifreni sıfırlamak için '
-              'sana 6 haneli bir kod göndereceğiz.'),
-          const SizedBox(height: 24),
-          TextFormField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autofocus: widget.initialEmail.isEmpty,
-            decoration: InputDecoration(
-              labelText: 'E-posta',
-              border: const OutlineInputBorder(),
-              errorText: _error,
-            ),
-            validator: validateEmail,
+          const Text(
+            'Hesabının e-posta adresini yaz. Şifreni sıfırlamak için sana 6 haneli bir kod göndereceğiz.',
+            style: TextStyle(fontSize: 16, height: 1.4),
           ),
-          const SizedBox(height: 24),
-          _button('Kod gönder', _sendCode),
+          const SizedBox(height: 22),
+          LabeledField(
+            label: 'E-posta',
+            child: TextFormField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: widget.initialEmail.isEmpty,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _sendCode(),
+              decoration: InputDecoration(hintText: 'ornek@mail.com', errorText: _error),
+              validator: validateEmail,
+            ),
+          ),
+          const SizedBox(height: 22),
+          LoadingButton(label: 'Kod gönder', loading: _loading, onPressed: _sendCode),
         ],
       ),
     );
@@ -156,60 +168,72 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${_email.text.trim()} adresine bir kod gönderdik. '
-              'Gelen kutunu (spam dahil) kontrol et. Kod 10 dakika geçerli.'),
-          const SizedBox(height: 24),
-          TextFormField(
-            controller: _code,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            decoration: InputDecoration(
-              labelText: '6 haneli kod',
-              border: const OutlineInputBorder(),
-              errorText: _error,
-              errorMaxLines: 3,
-            ),
-            validator: (v) =>
-                (v == null || v.trim().length != 6) ? 'Kod 6 haneli olmalı' : null,
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: _email.text.trim(), style: const TextStyle(fontWeight: FontWeight.w800)),
+              const TextSpan(text: ' adresine bir kod gönderdik. Gelen kutunu (spam dahil) kontrol et.'),
+            ]),
+            style: const TextStyle(fontSize: 16, height: 1.4),
           ),
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: _password,
-            obscureText: _hidePassword,
-            decoration: InputDecoration(
-              labelText: 'Yeni şifre',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
-                onPressed: () => setState(() => _hidePassword = !_hidePassword),
-              ),
+          const SizedBox(height: 4),
+          const Text('Kod 10 dakika geçerli.', style: TextStyle(fontSize: 14, color: AppColors.inkSoft)),
+          const SizedBox(height: 22),
+          // Sunucudan gelen hata (kod yanlış, süresi doldu...) burada kırmızı kalır (F08)
+          if (_error != null) FormError(_error!),
+          LabeledField(
+            label: '6 haneli kod',
+            child: TextFormField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textInputAction: TextInputAction.next,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 8),
+              decoration: const InputDecoration(counterText: '', hintText: '------'),
+              validator: (v) => (v == null || v.trim().length != 6) ? 'Kod 6 haneli olmalı' : null,
             ),
-            validator: validatePassword,
           ),
           const SizedBox(height: 16),
-          TextFormField(
-            controller: _password2,
-            obscureText: _hidePassword,
-            decoration: const InputDecoration(
-              labelText: 'Yeni şifre (tekrar)',
-              border: OutlineInputBorder(),
+          LabeledField(
+            label: 'Yeni şifre',
+            helper: 'En az 6 karakter.',
+            child: TextFormField(
+              controller: _password,
+              obscureText: _hidePassword,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                suffixIcon: PasswordEye(
+                  hidden: _hidePassword,
+                  onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                ),
+              ),
+              validator: validatePassword,
             ),
-            validator: (v) => v != _password.text ? 'Şifreler aynı değil' : null,
           ),
-          const SizedBox(height: 24),
-          _button('Şifreyi değiştir', _reset),
+          const SizedBox(height: 16),
+          LabeledField(
+            label: 'Yeni şifre (tekrar)',
+            child: TextFormField(
+              controller: _password2,
+              obscureText: _hidePassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _reset(),
+              validator: (v) => v != _password.text ? 'Şifreler aynı değil' : null,
+            ),
+          ),
+          const SizedBox(height: 22),
+          LoadingButton(label: 'Şifreyi değiştir', loading: _loading, onPressed: _reset),
           const SizedBox(height: 8),
           TextButton(
             onPressed: (_loading || _wait > 0) ? null : _sendCode,
-            child: Text(_wait > 0 ? 'Kodu tekrar gönder ($_wait)' : 'Kodu tekrar gönder'),
+            child: Text(_wait > 0 ? 'Kodu tekrar gönder ($_wait sn)' : 'Kodu tekrar gönder'),
           ),
           TextButton(
             onPressed: _loading
                 ? null
                 : () => setState(() {
-                      _codeSent = false;
-                      _error = null;
-                    }),
+              _codeSent = false;
+              _error = null;
+            }),
             child: const Text('E-postayı değiştir'),
           ),
         ],

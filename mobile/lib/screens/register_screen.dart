@@ -26,6 +26,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   bool _loading = false;
   bool _hidePassword = true;
+  String? _serverError; // sunucu hatası, düğmenin üstünde kırmızı kutuda (F08)
 
   @override
   void dispose() {
@@ -38,7 +39,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _serverError = null;
+    });
     try {
       final user = await ApiService.register(
         firstName: _firstName.text.trim(),
@@ -53,7 +57,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessage(e))));
+      setState(() => _serverError = errorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -194,6 +198,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
           const SizedBox(height: 24),
+          if (_serverError != null) FormError(_serverError!),
           LoadingButton(label: 'Kayıt ol', loading: _loading, onPressed: _register),
           const SizedBox(height: 8),
           Wrap(
