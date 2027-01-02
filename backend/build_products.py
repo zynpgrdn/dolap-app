@@ -163,7 +163,7 @@ NOT_ALLERGEN = {
     "walnut": ["hindistan cevizi"],
     "peanut": ["çam fıstığı", "antep fıstığı"],
     "honey": ["bal kabağı"],
-    "meat": ["soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel",
+    "meat": ["eti form", "soya eti", "soya kıyması", "hindistan cevizi eti", "vegan", "bitkisel",
              "sebze bulyon", "mantar bulyon"],
 }
 
@@ -185,7 +185,7 @@ _MORE_CATEGORY = {
                "salata sosu"],
     # "çay"/"salata" kelimesi ölçü ve sos adlarını kapmasın (en uzun eşleşme kazanır)
     "basics": ["çay bardağı", "çay bardağına", "çay bardağının", "çay kaşığı", "çay kaşığının"],
-    "baking": ["gül suyu", "vanilya", "kuvertür", "bitter kuvertür", "bitter karışık",
+    "baking": ["eti form", "gül suyu", "vanilya", "kuvertür", "bitter kuvertür", "bitter karışık",
                "sütlü bitter karışık", "karamel", "beze", "bonibon", "marshmallow", "jöle",
                "pandispanya", "şanti", "şanti tozu", "kakaolu şanti", "kakaolu kremşanti",
                "krem tartar", "nuga", "raffaello", "marzipan", "fındıklı draje", "toffifee",
@@ -209,7 +209,7 @@ for _cat, _kws in _MORE_CATEGORY.items():
 
 # Taşınan ürünlerin alerjen ve hayvansal bilgisi (V06)
 for _tag, _kws in {
-    "gluten": ["gnocchi", "fettucine", "pandispanya", "oreo", "lotus", "tost", "burçak",
+    "gluten": ["eti form", "gnocchi", "fettucine", "pandispanya", "oreo", "lotus", "tost", "burçak",
                "petibeurre", "çiğ köfte"],
     "egg": ["beze", "pandispanya"],
     "lactose": ["şanti", "buttermilk", "pınar beyaz", "gorgonzola", "hellim", "izmir tulum",
@@ -825,7 +825,7 @@ def main():
         if c >= MIN_RECIPES and n not in IGNORE and n not in GENERIC_GROUPS:
             products_by_key[_squash(n)] = n
     typo_fixed = {}
-    counts, resolved_by_recipe = Counter(), {}
+    counts, resolved_by_recipe, ignored_by_recipe = Counter(), {}, {}
     for rid, (names, optional) in per_recipe.items():
         resolved, resolved_optional = [], set()
         for n in names:
@@ -837,6 +837,7 @@ def main():
                     found = [typo_fixed[n]]
             for x in found:
                 if x in IGNORE:
+                    ignored_by_recipe.setdefault(rid, set()).add(x)
                     continue
                 if x not in resolved:
                     resolved.append(x)
@@ -905,6 +906,11 @@ def main():
                 _, a, an = classify(n)
                 allergens |= set(a)
                 animal |= set(an)
+        # Yok sayılan adlar ürün olmaz ama alerjeni kaybolmasın ("dağ gibi un" yine gluten)
+        for n in ignored_by_recipe.get(rid, ()):
+            _, a, an = classify(n)
+            allergens |= set(a)
+            animal |= set(an)
         # "tavuk" ve "tavuk eti" ikisi de chicken'a bağlanır: aynı id bir kez sayılsın.
         # Zorunluda olan id isteğe bağlılardan da çıkarılır.
         required_ids = list(dict.fromkeys(required_ids))
