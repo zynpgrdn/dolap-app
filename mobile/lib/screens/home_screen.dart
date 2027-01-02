@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../pantry_api.dart';
 import '../recipes_api.dart';
-import '../widgets/recipe_card.dart';
+import '../theme.dart';
+import '../widgets/food_art.dart';
+import '../widgets/pattern_header.dart';
+import '../widgets/sparkle.dart';
 import 'catalog_screen.dart';
 import 'pantry_screen.dart';
 import 'recipe_detail_screen.dart';
 import 'recommendations_screen.dart';
 
-/// Ana sayfa (U05): desenli üst bölüm, "Ne pişirsem?" kartı, "Önce bunları kullan",
+/// Ana sayfa (U05, U02 teması): desenli üst bölüm, "Ne pişirsem?" kartı, "Önce bunları kullan",
 /// "Nasıl seçelim?". Günün menüsü takvimi ayrı iş (U17).
 class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> user;
@@ -19,14 +22,6 @@ class HomeScreen extends StatefulWidget {
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
-
-// Tasarım panosundaki renkler. U02'de AppColors'a taşınacak.
-const _cream = Color(0xFFFFF9EC);
-const _green = Color(0xFF2E7D32);
-const _darkGreen = Color(0xFF1F5F24);
-const _yellow = Color(0xFFFFD34D);
-const _ink = Color(0xFF1B211A);
-const _muted = Color(0xFF586156);
 
 /// Ana sayfada en fazla kaç ürün gösterilir; gerisi için Dolabım'a yönlendirilir.
 const _maxUseFirst = 3;
@@ -96,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _cream,
+      backgroundColor: AppColors.background,
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -115,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     'Ne pişirsem?',
                     action: TextButton(
                       onPressed: () => _open(const RecommendationsScreen()),
-                      style: TextButton.styleFrom(foregroundColor: _darkGreen),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
                       child: const Text('Tümü', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
@@ -125,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     'Önce bunları kullan',
                     action: TextButton(
                       onPressed: () => _open(const CatalogScreen()),
-                      style: TextButton.styleFrom(foregroundColor: _darkGreen),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
                       child: const Text('Ürün ekle', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
@@ -139,8 +134,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: _ChooseTile(
                           title: 'Malzeme seç',
                           subtitle: 'onunla ne olur?',
-                          color: const Color(0xFFDDEFCB),
-                          icon: Icons.eco,
+                          color: AppColors.successSoft,
+                          art: 'salad',
                           onTap: () => _open(const RecommendationsScreen(initialTab: 1)),
                         ),
                       ),
@@ -149,8 +144,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: _ChooseTile(
                           title: 'Yanına ne?',
                           subtitle: 'ana yemeği söyle',
-                          color: const Color(0xFFCFE8F3),
-                          icon: Icons.rice_bowl,
+                          color: CourseStyle.of('side').background,
+                          art: 'side',
                           onTap: () => _open(const RecommendationsScreen(initialTab: 2)),
                         ),
                       ),
@@ -209,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_alerts.isEmpty) {
       return const _InfoBox(
         icon: Icons.check_circle,
-        iconColor: _green,
+        iconColor: AppColors.primary,
         text: 'Her şey yolunda\nSKT\'si yaklaşan ürünün yok.',
       );
     }
@@ -236,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: _goToPantry,
-              style: TextButton.styleFrom(foregroundColor: _darkGreen),
+              style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
               child: Text('+$rest ürün daha · Dolabım\'a git',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
@@ -248,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
 // ---------------- Parçalar ----------------
 
-/// Yeşil üst bölüm. Desen ve pırıltı çizimleri U02'de gelecek; şimdilik düz renk ve yıldız ikonları.
+/// Desenli yeşil üst bölüm (U02'deki PatternHeader). Günün menüsü takvimi U17'de buraya gelecek.
 class _Header extends StatelessWidget {
   final String firstName;
   final VoidCallback? onProfile;
@@ -257,58 +252,38 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initial = firstName.isEmpty ? '?' : firstName.characters.first.toUpperCase();
-    return Container(
-      decoration: const BoxDecoration(
-        color: _green,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
-      ),
-      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 28),
-      child: Stack(
-        clipBehavior: Clip.none,
+    return PatternHeader(
+      tone: HeaderTone.green,
+      sparkles: true,
+      radius: 36,
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+      child: Row(
         children: [
-          const Positioned(right: 64, top: -6, child: Icon(Icons.auto_awesome, color: _yellow, size: 20)),
-          const Positioned(right: 90, top: 22, child: Icon(Icons.auto_awesome, color: Colors.white, size: 12)),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      firstName.isEmpty ? 'Merhaba' : 'Merhaba $firstName',
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Bugün ne pişirsek?',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        height: 1.2,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                  ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(firstName.isEmpty ? 'Merhaba' : 'Merhaba $firstName', style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 2),
+                Text('Bugün ne pişirsek?', style: Theme.of(context).textTheme.headlineMedium),
+              ],
+            ),
+          ),
+          Semantics(
+            button: onProfile != null,
+            label: 'Profil',
+            child: InkWell(
+              onTap: onProfile,
+              customBorder: const CircleBorder(),
+              child: CircleAvatar(
+                radius: 22,
+                backgroundColor: AppColors.secondary,
+                child: Text(
+                  initial,
+                  style: const TextStyle(color: AppColors.primaryDarker, fontSize: 17, fontWeight: FontWeight.w800),
                 ),
               ),
-              Semantics(
-                button: onProfile != null,
-                label: 'Profil',
-                child: InkWell(
-                  onTap: onProfile,
-                  customBorder: const CircleBorder(),
-                  child: CircleAvatar(
-                    radius: 22,
-                    backgroundColor: _yellow,
-                    child: Text(
-                      initial,
-                      style: const TextStyle(color: Color(0xFF1F4A12), fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -327,7 +302,7 @@ class _SectionTitle extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
+              child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
             ),
             if (action != null) action!,
           ],
@@ -350,12 +325,13 @@ class _IdeaCard extends StatelessWidget {
     if (days == null) return 'Dolabındaki $name ile';
     if (days <= 0) return '$name bugün son gün';
     if (days == 1) return '$name yarın son gün';
+    if (days > 2) return 'Dolabındaki $name ile'; // uzaksa "gün kaldı" yazmayalım
     return '$name · $days gün kaldı';
   }
 
   @override
   Widget build(BuildContext context) {
-    final style = kCourses[recipe['course']] ?? kUnknownCourse;
+    final style = CourseStyle.of(recipe['course'] as String?);
     final missing = (recipe['missing'] as List? ?? const []).map((m) => m is Map ? '${m['name']}' : '$m').toList();
     final reason = _reason();
     return Material(
@@ -371,9 +347,19 @@ class _IdeaCard extends StatelessWidget {
               SizedBox(
                 width: 76,
                 height: 76,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: Icon(style.icon, key: ValueKey(recipe['id']), size: 56, color: style.ink),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: FoodArt(style.art, key: ValueKey(recipe['id']), size: 76),
+                    ),
+                    const Positioned(
+                      right: -8,
+                      top: -6,
+                      child: Sparkle(size: 15, color: AppColors.amber, delay: Duration(milliseconds: 400)),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),
@@ -391,14 +377,14 @@ class _IdeaCard extends StatelessWidget {
                       recipe['title'] ?? '',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w800, color: _ink),
+                      style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w800, color: AppColors.ink),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       missing.isEmpty ? 'Hepsi dolabında' : 'Eksik: ${missing.join(', ')}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF3B433A)),
+                      style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
                     ),
                   ],
                 ),
@@ -407,7 +393,7 @@ class _IdeaCard extends StatelessWidget {
                 IconButton(
                   tooltip: 'Başka öner',
                   onPressed: onNext,
-                  style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: _ink),
+                  style: IconButton.styleFrom(backgroundColor: AppColors.surface, foregroundColor: AppColors.ink),
                   icon: const Icon(Icons.refresh),
                 ),
             ],
@@ -418,7 +404,7 @@ class _IdeaCard extends StatelessWidget {
   }
 }
 
-/// Ürün türünün simgesi. Ürün çizimleri U02/U06'da gelecek; çizimi olmayan üründe emoji kalır.
+/// Çizimi olmayan ürünlerde kategorinin emojisi (U06 ile aynı kural).
 const Map<String, String> _categoryEmoji = {
   'meat': '\u{1F357}', 'chicken': '\u{1F357}', 'red-meat': '\u{1F969}', 'seafood': '\u{1F41F}',
   'dairy': '\u{1F95B}', 'cheese': '\u{1F9C0}', 'plant-milk': '\u{1F95B}', 'breakfast': '\u{1F373}',
@@ -436,8 +422,9 @@ class _UseFirstTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = item['days_left'] as int?;
     final urgent = item['expired'] == true || (days != null && days <= 0);
-    final bg = urgent ? const Color(0xFFFFDCD3) : const Color(0xFFFFE9B5);
-    final fg = urgent ? const Color(0xFFA8240F) : const Color(0xFF8A4300);
+    final bg = urgent ? AppColors.dangerSoft : AppColors.warningSoft;
+    final fg = urgent ? AppColors.dangerDark : AppColors.warning;
+    final art = FoodArt.forProduct((item['name'] ?? '').toString());
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(18),
@@ -448,14 +435,22 @@ class _UseFirstTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
           child: Column(
             children: [
-              Text(_categoryEmoji[item['category']] ?? '\u{1F9FA}', style: const TextStyle(fontSize: 34)),
+              if (art != null)
+                FoodArt(art, size: 46)
+              else
+                SizedBox(
+                  height: 46,
+                  child: Center(
+                    child: Text(_categoryEmoji[item['category']] ?? '\u{1F9FA}', style: const TextStyle(fontSize: 34)),
+                  ),
+                ),
               const SizedBox(height: 4),
               Text(
                 item['name'] ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink),
               ),
               const SizedBox(height: 2),
               Text(
@@ -476,13 +471,13 @@ class _ChooseTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final Color color;
-  final IconData icon;
+  final String art; // assets/cizimler/food/<art>.svg
   final VoidCallback onTap;
   const _ChooseTile({
     required this.title,
     required this.subtitle,
     required this.color,
-    required this.icon,
+    required this.art,
     required this.onTap,
   });
 
@@ -504,13 +499,13 @@ class _ChooseTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
-                        Text(subtitle, style: const TextStyle(fontSize: 13, color: Color(0xFF454E43))),
+                        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                        Text(subtitle, style: const TextStyle(fontSize: 13, color: AppColors.inkMuted)),
                       ],
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Icon(icon, size: 36, color: _darkGreen),
+                  FoodArt(art, size: 46),
                 ],
               ),
             ),
@@ -529,7 +524,7 @@ class _InfoBox extends StatelessWidget {
   const _InfoBox({
     required this.icon,
     required this.text,
-    this.iconColor = _muted,
+    this.iconColor = AppColors.inkSoft,
     this.actionLabel,
     this.onAction,
   });
@@ -542,11 +537,11 @@ class _InfoBox extends StatelessWidget {
           children: [
             Icon(icon, color: iconColor),
             const SizedBox(width: 12),
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 14, color: _ink))),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 14, color: AppColors.ink))),
             if (actionLabel != null)
               TextButton(
                 onPressed: onAction,
-                style: TextButton.styleFrom(foregroundColor: _darkGreen),
+                style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
                 child: Text(actionLabel!, style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
           ],
