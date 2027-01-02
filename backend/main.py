@@ -748,7 +748,7 @@ def set_quantity(item_id: str, body: PantryQuantityRequest, user: dict = Depends
     item = find_own_item(item_id, user)
     unit = check_unit(body.unit)
     check_quantity(body.quantity, unit)
-    update = {"quantity": body.quantity, "unit": unit}
+    update = {"quantity": body.quantity, "unit": unit, "finished": False, "finished_at": None}
     pantry.update_one({"_id": item["_id"]}, {"$set": update})
     item.update(update)
     product = products.find_one({"_id": item["product_id"]})
