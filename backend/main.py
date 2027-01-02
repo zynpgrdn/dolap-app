@@ -787,7 +787,7 @@ def recipe_summary(r: dict) -> dict:
         "id": r["_id"],
         "title": r["title"],
         "image": r.get("image"),
-        "category": r.get("category"),
+        "category": r.get("category"), "course": r.get("course"),
     }
 
 
@@ -799,7 +799,7 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
     query["allergens"] = {"$exists": True}   # alerjen bilgisi henüz hesaplanmamış tarifler gösterilmez
     total = recipes.count_documents(query)
     docs = (
-        recipes.find(query, {"title": 1, "image": 1, "category": 1})
+        recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1})
         .sort("title", 1)
         .skip((page - 1) * limit)
         .limit(limit)
