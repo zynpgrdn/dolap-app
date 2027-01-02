@@ -31,7 +31,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_localizations:
-      sdk: flutter
+    sdk: flutter
   material_ui: ^1.1.0
 
   # The following adds the Cupertino Icons font to your application.
@@ -40,6 +40,7 @@ dependencies:
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
   url_launcher: ^6.3.3
+  flutter_svg: ^2.2.0
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +63,25 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Tasarımdaki çizimler ve desenler (U02)
+  assets:
+    - assets/cizimler/food/
+    - assets/cizimler/patterns/
+
+  # Figtree yazı tipi, Türkçe harfler dahil (SIL Open Font License, assets/fonts/OFL.txt)
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree-Regular.ttf
+        - asset: assets/fonts/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Figtree-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:
