@@ -182,7 +182,16 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surface,
         selectedColor: AppColors.primaryDark,
-        labelStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700),
+        // Seçili değilken koyu yazı, seçiliyken (koyu yeşil zemin) beyaz yazı ve beyaz tik
+        checkmarkColor: Colors.white,
+        labelStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontWeight: FontWeight.w700,
+          color: WidgetStateColor.resolveWith(
+              (states) => states.contains(WidgetState.selected) ? Colors.white : AppColors.ink),
+        ),
+        secondaryLabelStyle: const TextStyle(
+            fontFamily: fontFamily, fontWeight: FontWeight.w700, color: Colors.white),
         shape: const StadiumBorder(),
         side: BorderSide.none,
       ),
