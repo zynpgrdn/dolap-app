@@ -23,7 +23,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_valida
 from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from amounts import convert, recipe_amounts
-from courses import COURSE_PAIRS
+from courses import COURSE_PAIRS, COURSES
 from chatbot import answer_chat
 from text_utils import slugify, tr_lower
 
@@ -820,20 +820,71 @@ def recipe_summary(r: dict) -> dict:
 
 
 @app.get("/recipes")
-def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
+def list_recipes(
+    q: str = "",
+    page: int = 1,
+    limit: int = RECIPES_PAGE_SIZE,
+    course: str | None = None,
+    owned: bool = False,
+    user: dict | None = Depends(optional_user),
+):
+    """Tarif listesi. U19: course=soup gibi türe göre süzer; owned=true ise sadece
+    dolaptakilerle (ve her zaman evde olanlarla) yapılabilenler gelir, giriş gerekir.
+    Giriş yapılmışsa her tarifin eksikleri de gelir: missing [{id, name}], bilinmiyorsa null."""
     page = max(page, 1)
     limit = min(max(limit, 1), 50)
     query = {"title": {"$regex": _search_regex(q), "$options": "i"}} if q.strip() else {}
     query["allergens"] = {"$exists": True}   # alerjen bilgisi henüz hesaplanmamış tarifler gösterilmez
+
+    if course:
+        if course not in COURSES:
+            raise HTTPException(status_code=400, detail="Bilinmeyen tarif türü.")
+        query["course"] = course
+
+    # Giriş yapılmış ve doğrulanmışsa dolaptakiler (üst grupları dahil) + her zaman evde olanlar
+    have: set | None = None
+    if user and user.get("email_verified"):
+        always = {p["_id"] for p in products.find({"always_available": True}, {"_id": 1})}
+        have = set(_owned(user, _parents())) | always
+
+    if owned:
+        if have is None:
+            raise HTTPException(status_code=401, detail="Dolabındakileri görmek için giriş yapmalısın.")
+        query["fully_matched"] = True
+        if not course:
+            query["course"] = {"$ne": "basics"}   # salça, sos gibi hazırlıklar bu listede çıkmasın
+        # Tarifin hiçbir zorunlu ürünü "elimde olanlar"ın dışında olmasın
+        query["$and"] = [
+            {"product_ids": {"$not": {"$elemMatch": {"$nin": sorted(have)}}}},
+            {"product_ids.0": {"$exists": True}},
+        ]
+
     total = recipes.count_documents(query)
-    docs = (
-        recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1})
+    docs = list(
+        recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1,
+                             "product_ids": 1, "fully_matched": 1})
         .sort([("title", 1), ("_id", 1)])
         .skip((page - 1) * limit)
         .limit(limit)
     )
+
+    items = [recipe_summary(r) for r in docs]
+    if have is not None:
+        missing_of = {
+            r["_id"]: list(dict.fromkeys(p for p in r.get("product_ids", []) if p not in have))
+            for r in docs if r.get("fully_matched")
+        }
+        names = {
+            p["_id"]: p["name"]
+            for p in products.find({"_id": {"$in": [m for ms in missing_of.values() for m in ms]}}, {"name": 1})
+        }
+        for item in items:
+            ms = missing_of.get(item["id"])
+            # Eşleşmesi eksik tarifte neyin eksik olduğunu bilemeyiz: null
+            item["missing"] = None if ms is None else [{"id": m, "name": names.get(m, m)} for m in ms]
+
     return {
-        "items": [recipe_summary(r) for r in docs],
+        "items": items,
         "page": page,
         "total": total,
         "has_more": page * limit < total,

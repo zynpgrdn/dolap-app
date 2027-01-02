@@ -23,13 +23,22 @@ class RecipesApi {
     throw ApiException(detail is String ? detail : 'Bir hata oluştu (hata ${r.statusCode}).');
   }
 
-  /// {items: [{id, title, image, category}], page, total, has_more}
-  static Future<Map<String, dynamic>> list({String q = '', int page = 1, int limit = 20}) async {
+  /// {items: [{id, title, image, category, course, missing?}], page, total, has_more}
+  /// course: 'soup' gibi tür (U19). ownedOnly: sadece dolaptakilerle yapılabilenler.
+  static Future<Map<String, dynamic>> list({
+    String q = '',
+    int page = 1,
+    int limit = 20,
+    String? course,
+    bool ownedOnly = false,
+  }) async {
     if (useMock) return _mockList(q, page, limit);
     final query = Uri(queryParameters: {
       if (q.isNotEmpty) 'q': q,
       'page': '$page',
       'limit': '$limit',
+      if (course != null) 'course': course,
+      if (ownedOnly) 'owned': 'true',
     }).query;
     return Map<String, dynamic>.from(await _get('/recipes?$query') as Map);
   }

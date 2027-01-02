@@ -199,7 +199,7 @@ Backend çalışırken hepsi Swagger'da denenebilir: http://127.0.0.1:8000/docs.
 
 | Yöntem | Yol | 🔒 | Gönderilen | Dönen |
 |---|---|---|---|---|
-| GET | `/recipes` | | `q?`, `page?` (1'den), `limit?` (en çok 50) | `{items: [{id, title, image, category, course}], page, total, has_more}` |
+| GET | `/recipes` | (🔒) | `q?`, `page?` (1'den), `limit?` (en çok 50), `course?` (`soup` gibi), `owned?` (`true`: sadece dolaptakilerle yapılabilenler, 🔒 gerekir) | `{items: [{id, title, image, category, course, missing?: [{id, name}] ya da null}], page, total, has_more}` |
 | GET | `/recipes/{id}` | (🔒) | – | `{id, title, image, category, course, servings, source_url, ingredients, products: [{id, name, always_available, is_group, optional, in_pantry}], instructions, warnings: [metin]}` |
 | POST | `/recipes/{id}/cooked` | 🔒 | `portion` (0,5 · 1 · 1,5 · 2 · 3) | `{portion, deducted: [{name, used_text, left_text}], finished: [ad], skipped: [{name, reason}]}` |
 | GET | `/recommendations` | 🔒 | `mode` (`expiring` · `ingredient` + `product_id` · `side` + `recipe_id`), `missing_max?` (0–3, varsayılan 0) | `{mode, total, items: [{id, title, image, category, course, soonest_days, soonest_product, missing: [{id, name}]}]}` (en çok 30) |
@@ -208,7 +208,7 @@ Tarif detayında dolapta olanlar `products[].in_pantry` ile gelir (giriş yapıl
 
 Öneriler (#11, #12): sadece zorunlu malzemelerinin hepsi dolapta olan tarifler gelir; kullanıcının alerjenleri ve diyeti süzülür. `soonest_product` tarifte kullanılan, SKT'si en yakın dolap ürününün adıdır (ör. `"Süt"`), `soonest_days` ona kalan gündür (`null`: açılmamış paketli). `side` modunda türü belli olmayan ya da `basics` (salça, sos) olan tarif seçilirse 400 ve açıklayıcı bir mesaj döner.
 
-`/recipes` listesi kullanıcının tercihine göre süzülmez (göz atmak için), ama alerjen bilgisi henüz hesaplanmamış tarifler hiç gösterilmez. `/recipes/{id}` giriş yapılmışsa (🔒 isteğe bağlı) dolap durumunu (`in_pantry`) ve `warnings`'i doldurur: tarif kullanıcının alerjenine ya da diyetine uymuyorsa ekranda kırmızı kutuda gösterilecek metinler, ör. `"Ceviz içeriyor (Ceviz içi)"`, `"Vegan değil: hayvansal ürün içeriyor (Bal, Tavuk göğsü)"`. Uymuyorsa boş liste.
+`/recipes` listesi kullanıcının tercihine göre süzülmez (göz atmak için), ama alerjen bilgisi henüz hesaplanmamış tarifler hiç gösterilmez. U19: `course` türe göre süzer (bilinmeyen tür 400). Giriş yapılmışsa her tarifte `missing` gelir (boşsa hepsi dolapta; tarifin malzeme eşleşmesi eksikse `null`). `owned=true` sadece bütün zorunlu malzemeleri dolapta (ya da her evde var sayılan) ve eşleşmesi tam olan tarifleri getirir, `basics` türünü (salça, sos) tür seçilmediyse getirmez; giriş yoksa 401. `/recipes/{id}` giriş yapılmışsa (🔒 isteğe bağlı) dolap durumunu (`in_pantry`) ve `warnings`'i doldurur: tarif kullanıcının alerjenine ya da diyetine uymuyorsa ekranda kırmızı kutuda gösterilecek metinler, ör. `"Ceviz içeriyor (Ceviz içi)"`, `"Vegan değil: hayvansal ürün içeriyor (Bal, Tavuk göğsü)"`. Uymuyorsa boş liste.
 
 En fazla 3 eksik (#23): `missing_max=1..3` ile zorunlu malzemelerinden en fazla o kadarı dolapta olmayan tarifler de gelir. Her öneride `missing` eksik zorunlu malzemelerdir (boşsa hepsi dolapta). Sıralama: önce eksiği az olanlar, sonra SKT'si yakın ürünü kullananlar. Her evde var sayılan ürünler (tuz, su) eksik sayılmaz. Uygulamada Öneri ekranındaki "En fazla 3 eksik" bölümü bunu kullanır.
 
