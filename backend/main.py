@@ -792,6 +792,7 @@ def alerts(user: dict = Depends(verified_user)):
 # ---------- Tarifler ----------
 
 recipes = db["recipes"]
+recipes.create_index([("title", 1), ("_id", 1)])  # E06: sayfalamada kararlı sıra
 RECIPES_PAGE_SIZE = 20
 
 
@@ -827,7 +828,7 @@ def list_recipes(q: str = "", page: int = 1, limit: int = RECIPES_PAGE_SIZE):
     total = recipes.count_documents(query)
     docs = (
         recipes.find(query, {"title": 1, "image": 1, "category": 1, "course": 1})
-        .sort("title", 1)
+        .sort([("title", 1), ("_id", 1)])
         .skip((page - 1) * limit)
         .limit(limit)
     )
