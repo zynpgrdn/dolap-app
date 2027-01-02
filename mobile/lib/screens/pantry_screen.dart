@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../pantry_api.dart';
 import '../quantity_input.dart';
+import '../theme.dart';
+import '../widgets/bottom_panel.dart';
+import '../widgets/message_view.dart';
+import '../widgets/pantry_visuals.dart';
+import '../widgets/pattern_header.dart';
 import 'catalog_screen.dart';
 
-/// "Dolabım": SKT'si en yakın olan en üstte, bitenler en altta ("Bitenler").
+/// "Dolabım" (U06): yeşil üst bölüm, "Önce bunları kullan", "Diğerleri", "Bitenler".
 class PantryScreen extends StatefulWidget {
   const PantryScreen({super.key});
 
@@ -105,7 +110,6 @@ class _PantryScreenState extends State<PantryScreen> {
                     labelText: 'Ne kadar kullandın?',
                     suffixText: unitLabel,
                     errorText: error,
-                    border: const OutlineInputBorder(),
                   ),
                 ),
               ],
@@ -163,41 +167,60 @@ class _PantryScreenState extends State<PantryScreen> {
     }
   }
 
+  /// "Miktarı düzenle" ve "Yeniden aldım" için alttan açılan miktar penceresi.
+  Future<(double, String)?> _askQuantity(
+      Map<String, dynamic> item, {
+        required String title,
+        required String label,
+        required String button,
+        required double amount,
+        required String unit,
+      }) {
+    final controller = TextEditingController(text: formatAmount(amount));
+    var selectedUnit = unit;
+    String? error;
+    return showBottomPanel<(double, String)>(
+      context,
+          (context) => StatefulBuilder(
+        builder: (context, setPanelState) => BottomPanel(
+          art: ProductArt(name: item['name'], categoryId: item['category'], size: 56),
+          artBackground: CategoryLook.of(item['category']).color,
+          title: title,
+          subtitle: item['finished'] == true ? null : 'Dolabında ${item['quantity_text']} var',
+          buttonText: button,
+          onPressed: () {
+            final problem = amountError(controller.text, selectedUnit);
+            if (problem != null) {
+              setPanelState(() => error = problem);
+              return;
+            }
+            Navigator.pop(context, (parseAmount(controller.text)!, selectedUnit));
+          },
+          children: [
+            PanelLabel(label),
+            QuantityStepper(
+              controller: controller,
+              unit: selectedUnit,
+              errorText: error,
+              onChanged: () => setPanelState(() => error = null),
+            ),
+            const SizedBox(height: 12),
+            UnitPicker(unit: selectedUnit, onChanged: (u) => setPanelState(() => selectedUnit = u)),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// "Miktarı düzenle": elde kalan miktarı ve birimi elle düzeltir.
   Future<void> _editQuantity(Map<String, dynamic> item) async {
-    final controller = TextEditingController(text: formatAmount(item['quantity'] as num));
-    String unit = item['unit'];
-    final result = await showDialog<(double, String)>(
-      context: context,
-      builder: (context) {
-        String? error;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(item['name']),
-            content: QuantityInput(
-              controller: controller,
-              unit: unit,
-              label: 'Elinde kalan',
-              errorText: error,
-              onUnitChanged: (u) => setDialogState(() => unit = u),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
-              FilledButton(
-                onPressed: () {
-                  final problem = amountError(controller.text, unit);
-                  if (problem != null) {
-                    setDialogState(() => error = problem);
-                    return;
-                  }
-                  Navigator.pop(context, (parseAmount(controller.text)!, unit));
-                },
-                child: const Text('Kaydet'),
-              ),
-            ],
-          ),
-        );
-      },
+    final result = await _askQuantity(
+      item,
+      title: item['name'],
+      label: 'Elinde ne kadar kaldı?',
+      button: 'Kaydet',
+      amount: (item['quantity'] as num).toDouble(),
+      unit: item['unit'],
     );
     if (result == null || !mounted) return;
     try {
@@ -211,39 +234,13 @@ class _PantryScreenState extends State<PantryScreen> {
   /// "Yeniden aldım": biten ürünü yeni miktarla dolaba geri ekler (eski kayıt backend'de silinir).
   Future<void> _restock(Map<String, dynamic> item) async {
     final (defaultAmount, defaultUnit) = defaultQuantity(item);
-    final controller = TextEditingController(text: formatAmount(defaultAmount));
-    String unit = defaultUnit;
-    final result = await showDialog<(double, String)>(
-      context: context,
-      builder: (context) {
-        String? error;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text('${item['name']} aldım'),
-            content: QuantityInput(
-              controller: controller,
-              unit: unit,
-              label: 'Ne kadar aldın?',
-              errorText: error,
-              onUnitChanged: (u) => setDialogState(() => unit = u),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
-              FilledButton(
-                onPressed: () {
-                  final problem = amountError(controller.text, unit);
-                  if (problem != null) {
-                    setDialogState(() => error = problem);
-                    return;
-                  }
-                  Navigator.pop(context, (parseAmount(controller.text)!, unit));
-                },
-                child: const Text('Dolabıma ekle'),
-              ),
-            ],
-          ),
-        );
-      },
+    final result = await _askQuantity(
+      item,
+      title: item['name'],
+      label: 'Ne kadar aldın?',
+      button: 'Dolabıma ekle',
+      amount: defaultAmount,
+      unit: defaultUnit,
     );
     if (result == null || !mounted) return;
     try {
@@ -262,150 +259,227 @@ class _PantryScreenState extends State<PantryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Dolabım')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _goToCatalog,
-        icon: const Icon(Icons.add),
-        label: const Text('Ürün ekle'),
-      ),
+      floatingActionButton: _AddButton(onPressed: _goToCatalog),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(onRefresh: _load, child: _buildList()),
     );
   }
 
+  Widget _header(int urgentCount) {
+    final subtitle = _items.isEmpty
+        ? 'Aldıklarını ekle, günü gelince haber verelim'
+        : urgentCount == 0
+        ? 'Günü yaklaşan ürün yok'
+        : '$urgentCount ürünün günü yaklaşıyor';
+    return PatternHeader(
+      tone: HeaderTone.green,
+      sparkles: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: const Text('Dolabım',
+                style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: Colors.white)),
+          ),
+          const SizedBox(height: 4),
+          Text(subtitle, style: const TextStyle(fontSize: 16, color: Colors.white)),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+    ),
+  );
+
   Widget _buildList() {
     final active = _items.where((i) => i['finished'] != true).toList();
     final finished = _items.where((i) => i['finished'] == true).toList();
-    if (_error != null || _items.isEmpty) {
-      // RefreshIndicator'ın çalışması için kaydırılabilir olmalı
-      return ListView(
-        children: [
-          const SizedBox(height: 160),
-          Icon(_error != null ? Icons.cloud_off : Icons.kitchen, size: 64, color: Colors.grey),
-          const SizedBox(height: 12),
-          Text(
-            _error ?? 'Dolabın boş.\nÜrün eklemek için "Ürün ekle"ye bas.',
-            textAlign: TextAlign.center,
-          ),
-        ],
-      );
-    }
+    final urgent = active.where(ExpiryLook.urgent).toList();
+    final others = active.where((i) => !ExpiryLook.urgent(i)).toList();
+
+    // RefreshIndicator'ın çalışması için liste her zaman kaydırılabilir
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      padding: EdgeInsets.zero,
       children: [
-        if (active.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text('Dolabında şu an ürün yok.', textAlign: TextAlign.center),
-          ),
-        for (final item in active) ...[
-          _activeCard(item),
-          const SizedBox(height: 8),
-        ],
-        if (finished.isNotEmpty) ...[
+        _header(urgent.length),
+        if (_error != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-            child: Text('Bitenler (${finished.length})',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.grey)),
+            padding: const EdgeInsets.only(top: 60),
+            child: MessageView.error(text: _error!, onRetry: _load),
+          )
+        else if (_items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 60),
+            child: MessageView(icon: Icons.kitchen, text: 'Dolabın boş.\nÜrün eklemek için "Ürün ekle"ye bas.'),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (active.isEmpty) _sectionTitle('Dolabında şu an ürün yok'),
+                if (urgent.isNotEmpty) ...[
+                  _sectionTitle('Önce bunları kullan'),
+                  for (final item in urgent) _activeCard(item),
+                ],
+                if (others.isNotEmpty) ...[
+                  _sectionTitle(urgent.isEmpty ? 'Dolabındakiler' : 'Diğerleri'),
+                  for (final item in others) _activeCard(item),
+                ],
+                if (finished.isNotEmpty) ...[
+                  _sectionTitle('Bitenler (${finished.length})'),
+                  for (final item in finished) _finishedCard(item),
+                ],
+              ],
+            ),
           ),
-          for (final item in finished) ...[
-            _finishedCard(item),
-            const SizedBox(height: 8),
-          ],
-        ],
       ],
     );
   }
 
+  Widget _artTile(Map<String, dynamic> item, Color background) => Container(
+    width: 60,
+    height: 60,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(18)),
+    child: ProductArt(name: item['name'], categoryId: item['category'], size: 42),
+  );
+
+  /// Kart iskeleti: resim + yazılar + sağda düğmeler. Yazı büyükse düğmeler alta iner (F10).
+  Widget _card({
+    required Color color,
+    required Widget art,
+    required List<Widget> texts,
+    required List<Widget> buttons,
+    required Widget menu,
+  }) {
+    final stacked = largeText(context);
+    final textColumn = Column(crossAxisAlignment: CrossAxisAlignment.start, children: texts);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  art,
+                  const SizedBox(width: 12),
+                  Expanded(child: textColumn),
+                  if (!stacked) ...[for (final b in buttons) b],
+                  menu,
+                ],
+              ),
+              if (stacked && buttons.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, right: 8),
+                  child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: buttons),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _activeCard(Map<String, dynamic> item) {
-    final color = Color(expiryColorValue(item));
+    final look = ExpiryLook.of(item);
     final canOpen = item['storage'] == 'packaged' && item['opened'] != true;
     final frozen = item['frozen'] == true;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            leading: CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.15),
-              child: Icon(
-                frozen ? Icons.ac_unit : (item['storage'] == 'fresh' ? Icons.eco : Icons.inventory_2),
-                color: color,
-              ),
-            ),
-            title: Text(item['name']),
-            // "500 g · 2 gün kaldı": miktar düz, SKT durumu renkli
-            subtitle: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: '${item['quantity_text']} · '),
-                TextSpan(
-                  text: expiryText(item),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
-                ),
-              ]),
-            ),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Diğer',
-              onSelected: (action) {
-                if (action == 'use') _use(item);
-                if (action == 'edit') _editQuantity(item);
-                if (action == 'delete') _delete(item);
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'use',
-                  child: ListTile(leading: Icon(Icons.remove_circle_outline), title: Text('Kullandım')),
-                ),
-                PopupMenuItem(
-                  value: 'edit',
-                  child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Miktarı düzenle')),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Sil')),
-                ),
-              ],
-            ),
-          ),
-          if (canOpen) _cardButton('Açıldı', () => _open(item)),
-          if (frozen) _cardButton('Çözdür', () => _thaw(item)),
+    return Semantics(
+      container: true,
+      child: _card(
+        color: AppColors.surface,
+        art: _artTile(item, look.boxColor),
+        texts: [
+          Text(item['name'], style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(item['quantity_text'], style: const TextStyle(fontSize: 14, color: AppColors.inkSoft)),
+          const SizedBox(height: 2),
+          Text(look.text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: look.textColor)),
         ],
+        buttons: [
+          if (canOpen) PillButton(label: 'Açıldı', onPressed: () => _open(item)),
+          if (frozen) PillButton(label: 'Çözdür', onPressed: () => _thaw(item)),
+        ],
+        menu: PopupMenuButton<String>(
+          tooltip: '${item['name']} için diğer işlemler',
+          icon: const Icon(Icons.more_vert, color: AppColors.inkSoft),
+          onSelected: (action) {
+            if (action == 'use') _use(item);
+            if (action == 'edit') _editQuantity(item);
+            if (action == 'delete') _delete(item);
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'use',
+              child: ListTile(leading: Icon(Icons.remove_circle_outline), title: Text('Kullandım')),
+            ),
+            PopupMenuItem(
+              value: 'edit',
+              child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Miktarı düzenle')),
+            ),
+            PopupMenuItem(
+              value: 'delete',
+              child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Sil')),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// Biten ürün: soluk görünür; "Yeniden aldım" ile dolaba geri döner ya da silinir.
+  /// Biten ürün: bej kart; "Yeniden aldım" ile dolaba geri döner ya da silinir.
   Widget _finishedCard(Map<String, dynamic> item) {
-    return Card(
-      margin: EdgeInsets.zero,
-      color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.remove_shopping_cart_outlined)),
-            title: Text(item['name'], style: const TextStyle(color: Colors.grey)),
-            subtitle: Text(item['finished_at'] != null ? 'Bitti · ${item['finished_at']}' : 'Bitti'),
-            trailing: IconButton(
-              tooltip: 'Sil',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _delete(item),
-            ),
-          ),
-          _cardButton('Yeniden aldım', () => _restock(item)),
+    return Semantics(
+      container: true,
+      child: _card(
+        color: const Color(0xFFF1EAD8),
+        art: Opacity(opacity: 0.7, child: _artTile(item, AppColors.surface)),
+        texts: [
+          Text(item['name'], style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(finishedLabel(item['finished_at']), style: const TextStyle(fontSize: 14, color: AppColors.inkSoft)),
         ],
+        buttons: [
+          PillButton(label: 'Yeniden aldım', background: AppColors.surface, onPressed: () => _restock(item)),
+        ],
+        menu: IconButton(
+          tooltip: '${item['name']} sil',
+          icon: const Icon(Icons.delete_outline, color: AppColors.inkSoft),
+          onPressed: () => _delete(item),
+        ),
       ),
     );
   }
+}
 
-  /// Kartın altında, sağa yaslı düğme: büyük yazıda ürün adının yerini daraltmaz.
-  Widget _cardButton(String text, VoidCallback onPressed) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-    child: Align(
-      alignment: Alignment.centerRight,
-      child: OutlinedButton(onPressed: onPressed, child: Text(text)),
-    ),
+/// Sağ alttaki sarı "Ürün ekle" düğmesi.
+class _AddButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _AddButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => FloatingActionButton.extended(
+    onPressed: onPressed,
+    backgroundColor: AppColors.secondary,
+    foregroundColor: const Color(0xFF1F4A12),
+    elevation: 4,
+    extendedPadding: const EdgeInsets.symmetric(horizontal: 22),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
+    icon: const Icon(Icons.add, size: 26),
+    label: const Text('Ürün ekle', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
   );
 }

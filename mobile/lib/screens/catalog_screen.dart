@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../api_service.dart';
 import '../pantry_api.dart';
 import '../quantity_input.dart';
+import '../theme.dart';
+import '../widgets/bottom_panel.dart';
+import '../widgets/message_view.dart';
+import '../widgets/pantry_visuals.dart';
+import '../widgets/pattern_header.dart';
 
 /// Aramada Türkçe harf farkını yok say: "yag" da "yağ" da "Sıvı yağ"ı bulur.
 /// (Emülatör klavyesinde ğ, ş, ı yazılamayabiliyor; kullanıcı da çoğu zaman "yag" yazar.)
@@ -18,10 +23,7 @@ String _trLower(String s) {
   return buf.toString();
 }
 
-String _formatDate(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
-
-/// Getir benzeri ürün ekleme ekranı: üstte arama, kategoriler, altta ürün kartları.
+/// "Ürün ekle" (U06): sarı üst bölümde arama, yatay kategori kutuları, 3'lü ürün kartları.
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
@@ -90,11 +92,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> _add(Map<String, dynamic> product) async {
-    final result = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _AddProductSheet(product: product),
+    final result = await showBottomPanel<Map<String, dynamic>>(
+      context,
+          (_) => _AddProductSheet(product: product, emoji: _emojiOf(product['category'])),
     );
     if (result == null || !mounted) return;
     try {
@@ -119,88 +119,147 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ürün ekle')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? _ErrorView(message: _error!, onRetry: _load)
-          : Column(
+      body: Column(
         children: [
+          _header(),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? MessageView.error(text: _error!, onRetry: _load)
+                : _buildBody(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header() {
+    return PatternHeader(
+      tone: HeaderTone.yellow,
+      padding: const EdgeInsets.fromLTRB(12, 8, 16, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Geri',
+                onPressed: () => Navigator.of(context).maybePop(),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.7),
+                  foregroundColor: AppColors.ink,
+                  fixedSize: const Size(48, 48),
+                ),
+                icon: const Icon(Icons.arrow_back),
+              ),
+              const SizedBox(width: 12),
+              Semantics(
+                header: true,
+                child: const Text('Ne aldın?',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.only(left: 4),
             child: TextField(
               controller: _search,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Ürün ara (ör. domates)',
+                hintText: 'Ürün ara, örneğin domates',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isEmpty
                     ? null
                     : IconButton(
+                  tooltip: 'Aramayı temizle',
                   icon: const Icon(Icons.clear),
                   onPressed: () {
                     _search.clear();
                     setState(() => _query = '');
                   },
                 ),
-                border: const OutlineInputBorder(),
-                isDense: true,
+                filled: true,
+                fillColor: AppColors.surface,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.primaryDark, width: 2),
+                ),
               ),
               onChanged: (v) => setState(() => _query = v.trim()),
             ),
           ),
-          if (_query.isEmpty) _buildCategoryBar(),
-          const Divider(height: 1),
-          Expanded(child: _buildProducts()),
         ],
       ),
     );
   }
 
+  Widget _buildBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_query.isEmpty) _buildCategoryBar(),
+        Expanded(child: _buildProducts()),
+      ],
+    );
+  }
+
   Widget _buildCategoryBar() {
-    final scheme = Theme.of(context).colorScheme;
+    final height = 98 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6).toDouble();
     return SizedBox(
-      height: 104,
-      child: ListView.builder(
+      height: height + 28,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         itemCount: _categories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (context, i) {
           final c = _categories[i];
           final selected = c['id'] == _selectedCategory;
-          return GestureDetector(
-            onTap: () => setState(() => _selectedCategory = c['id']),
-            child: SizedBox(
-              width: 80,
-              child: Column(
-                children: [
-                  const SizedBox(height: 6),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: selected ? scheme.primary : Colors.transparent,
-                        width: 2,
-                      ),
+          final look = CategoryLook.of(c['id']);
+          return Semantics(
+            selected: selected,
+            button: true,
+            child: Material(
+              color: selected ? AppColors.primaryDark : look.color,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => setState(() => _selectedCategory = c['id']),
+                child: SizedBox(
+                  width: 88,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ExcludeSemantics(
+                          child: Text((c['emoji'] as String?)?.isNotEmpty == true ? c['emoji'] : look.emoji,
+                              style: const TextStyle(fontSize: 30, height: 1)),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          c['name'],
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : AppColors.ink,
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Text(c['emoji'] ?? '', style: const TextStyle(fontSize: 26)),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    c['name'],
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           );
@@ -209,10 +268,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
+  String get _sectionName {
+    if (_query.isNotEmpty) return 'Arama sonuçları';
+    final c = _categories.firstWhere((c) => c['id'] == _selectedCategory, orElse: () => {'name': ''});
+    return c['name'] ?? '';
+  }
+
   Widget _buildProducts() {
     final products = _visibleProducts;
     if (products.isEmpty) {
-      return const Center(child: Text('Ürün bulunamadı.'));
+      return MessageView(icon: Icons.search_off, text: 'Ürün bulunamadı.\nBaşka bir kelimeyle ara.');
     }
 
     // Alt gruplara ayır: gruba ait olmayanlar önce, sonra "Tavuk", "Kırmızı Et", "Peynir"...
@@ -223,23 +288,36 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final keys = groups.keys.toList()
       ..sort((a, b) => a == null ? -1 : (b == null ? 1 : a.compareTo(b)));
 
+    // Büyük yazıda kartlar uzasın, ad kesilmesin
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.8).toDouble();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+          child: Semantics(
+            header: true,
+            child: Text(_sectionName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
+        ),
         for (final key in keys) ...[
           if (key != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
-              child: Text(key, style: Theme.of(context).textTheme.titleMedium),
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+              child: Text(key,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
             ),
-          GridView.count(
-            crossAxisCount: 3,
+          GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.9,
-            children: [for (final p in groups[key]!) _productCard(p)],
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              mainAxisExtent: 128 * scale,
+            ),
+            itemCount: groups[key]!.length,
+            itemBuilder: (_, i) => _productCard(groups[key]![i]),
           ),
         ],
       ],
@@ -247,54 +325,69 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Widget _productCard(Map<String, dynamic> p) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _add(p),
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(_emojiOf(p['category']), style: const TextStyle(fontSize: 30)),
-                  const SizedBox(height: 6),
-                  Text(
-                    p['name'],
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ],
+    return Semantics(
+      button: true,
+      label: '${p['name']}, dolabına ekle',
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _add(p),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 14, 8, 10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ProductArt(
+                      name: p['name'],
+                      categoryId: p['category'],
+                      categoryEmoji: _emojiOf(p['category']),
+                      size: 52,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      p['name'],
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.15),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Positioned(
-              top: 4,
-              right: 4,
-              child: Container(
-                decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(8)),
-                child: Icon(Icons.add, size: 20, color: scheme.onPrimary),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(9)),
+                  child: const Icon(Icons.add, size: 20, color: Colors.white),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Ürüne dokununca açılan alt pencere: taze üründe alış tarihi, paketlide "açık mı?".
+/// Ürüne dokununca alttan açılan pencere: miktar, birim, taze üründe alış tarihi,
+/// et/balıkta "Dondurucuya koydum", paketlide "Paketi zaten açık".
 class _AddProductSheet extends StatefulWidget {
   final Map<String, dynamic> product;
-  const _AddProductSheet({required this.product});
+  final String emoji;
+  const _AddProductSheet({required this.product, required this.emoji});
 
   @override
   State<_AddProductSheet> createState() => _AddProductSheetState();
 }
+
 class _AddProductSheetState extends State<_AddProductSheet> {
   DateTime _purchasedAt = DateTime.now();
   bool _opened = false;
@@ -343,96 +436,63 @@ class _AddProductSheetState extends State<_AddProductSheet> {
       initialDate: _purchasedAt,
       firstDate: now.subtract(const Duration(days: 60)),
       lastDate: now,
-      helpText: 'Alış tarihi',
+      helpText: 'Ne zaman aldın?',
     );
     if (picked != null) setState(() => _purchasedAt = picked);
   }
 
   @override
   Widget build(BuildContext context) {
-    final days = widget.product['shelf_life_days'];
-    return SafeArea(
-      child: Padding(
-        // Klavye açılınca pencere yukarı kaysın, miktar alanı görünsün
-        padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.product['name'], style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 4),
-            Text(
-              _isFresh
-                  ? 'Taze ürün · alındıktan sonra yaklaşık $days gün dayanır'
-                  : 'Paketli ürün · açıldıktan sonra yaklaşık $days gün dayanır',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            QuantityInput(
-              controller: _quantity,
-              unit: _unit,
-              errorText: _quantityError,
-              onUnitChanged: (u) => setState(() => _unit = u),
-            ),
-            const SizedBox(height: 8),
-            if (_isFresh)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_today),
-                title: const Text('Alış tarihi'),
-                subtitle: Text(_formatDate(_purchasedAt)),
-                trailing: const Icon(Icons.edit),
-                onTap: _pickDate,
-              ),
-            if (_isFresh && _canFreeze)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.ac_unit),
-                title: const Text('Dondurucuya koydum'),
-                subtitle: const Text('Dondurucuda yaklaşık 90 gün dayanır. Çıkarınca "Çözdür"e bas.'),
-                value: _frozen,
-                onChanged: (v) => setState(() => _frozen = v),
-              ),
-            if (!_isFresh)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Paketi zaten açık'),
-                subtitle: const Text('Açık değilse SKT sayacı "Açıldı" butonuna basınca başlar.'),
-                value: _opened,
-                onChanged: (v) => setState(() => _opened = v),
-              ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              icon: const Icon(Icons.kitchen),
-              label: const Text('Dolabıma ekle'),
-              onPressed: _submit,
-            ),
-          ],
+    final p = widget.product;
+    final days = p['shelf_life_days'];
+    return BottomPanel(
+      art: ProductArt(name: p['name'], categoryId: p['category'], categoryEmoji: widget.emoji, size: 58),
+      artBackground: CategoryLook.of(p['category']).color,
+      title: p['name'],
+      subtitle: _isFresh
+          ? 'Taze ürün, yaklaşık $days gün dayanır'
+          : 'Paketli ürün, açılınca yaklaşık $days gün dayanır',
+      buttonText: 'Dolabıma ekle',
+      onPressed: _submit,
+      children: [
+        const PanelLabel('Ne kadar aldın?'),
+        QuantityStepper(
+          controller: _quantity,
+          unit: _unit,
+          errorText: _quantityError,
+          onChanged: () => setState(() => _quantityError = null),
         ),
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Tekrar dene')),
-          ],
-        ),
-      ),
+        const SizedBox(height: 12),
+        UnitPicker(unit: _unit, onChanged: (u) => setState(() => _unit = u)),
+        if (_isFresh) ...[
+          const SizedBox(height: 20),
+          const PanelLabel('Ne zaman aldın?'),
+          PanelRowButton(
+            icon: Icons.calendar_today,
+            title: 'Alış tarihi',
+            value: dayLabel(_purchasedAt),
+            onTap: _pickDate,
+          ),
+        ],
+        if (_isFresh && _canFreeze) ...[
+          const SizedBox(height: 12),
+          PanelSwitch(
+            title: 'Dondurucuya koydum',
+            subtitle: 'Dondurucuda yaklaşık 90 gün dayanır. Çıkarınca "Çözdür"e bas.',
+            value: _frozen,
+            onChanged: (v) => setState(() => _frozen = v),
+          ),
+        ],
+        if (!_isFresh) ...[
+          const SizedBox(height: 20),
+          PanelSwitch(
+            title: 'Paketi zaten açık',
+            subtitle: 'Açık değilse SKT sayacı "Açıldı" butonuna basınca başlar.',
+            value: _opened,
+            onChanged: (v) => setState(() => _opened = v),
+          ),
+        ],
+      ],
     );
   }
 }
