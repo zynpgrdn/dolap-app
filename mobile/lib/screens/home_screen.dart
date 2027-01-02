@@ -4,7 +4,9 @@ import '../api_service.dart';
 import '../pantry_api.dart';
 import '../recipes_api.dart';
 import '../theme.dart';
+import '../menu_api.dart';
 import '../widgets/food_art.dart';
+import '../widgets/menu_calendar.dart';
 import '../widgets/pattern_header.dart';
 import '../widgets/sparkle.dart';
 import 'catalog_screen.dart';
@@ -31,6 +33,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loadingAlerts = true;
   String? _alertsError;
 
+  List<Map<String, dynamic>>? _menu; // günün menüsü (U17); null: yükleniyor
+  String? _menuError;
+
   List<Map<String, dynamic>> _ideas = [];
   int _ideaIndex = 0;
   bool _loadingIdeas = true;
@@ -42,7 +47,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _refresh();
   }
 
-  Future<void> _refresh() => Future.wait([_loadAlerts(), _loadIdeas()]);
+  Future<void> _refresh() => Future.wait([_loadMenu(), _loadAlerts(), _loadIdeas()]);
+
+  Future<void> _loadMenu() async {
+    setState(() => _menuError = null);
+    try {
+      final days = await MenuApi.days(days: 7);
+      if (mounted) setState(() => _menu = days);
+    } catch (e) {
+      if (mounted) setState(() => _menuError = errorMessage(e));
+    }
+  }
 
   Future<void> _loadAlerts() async {
     setState(() => _alertsError = null);
@@ -100,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _Header(
               firstName: (widget.user['first_name'] ?? '').toString(),
               onProfile: widget.onGoToTab == null ? null : () => widget.onGoToTab!(4),
+              calendar: _buildCalendar(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -157,6 +173,25 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // ---------- Günün menüsü takvimi (U17) ----------
+
+  Widget _buildCalendar() {
+    final menu = _menu;
+    if (_menuError != null && menu == null) {
+      return _InfoBox(
+        icon: Icons.cloud_off,
+        text: _menuError!,
+        actionLabel: 'Tekrar dene',
+        onAction: _loadMenu,
+      );
+    }
+    if (menu == null) return const _BoxLoading(height: MenuCalendar.height);
+    return MenuCalendar(
+      days: menu,
+      onOpenDish: (d) => _open(RecipeDetailScreen(recipeId: d['id'], title: d['title'] ?? '')),
     );
   }
 
@@ -243,50 +278,70 @@ class _HomeScreenState extends State<HomeScreen> {
 
 // ---------------- Parçalar ----------------
 
-/// Desenli yeşil üst bölüm (U02'deki PatternHeader). Günün menüsü takvimi U17'de buraya gelecek.
+/// Desenli yeşil üst bölüm ve onun üstüne taşan "Günün menüsü" takvimi (U02, U17).
+/// Yeşil zemin takvimin ortasına kadar iner, takvim onun üstünde durur.
 class _Header extends StatelessWidget {
   final String firstName;
   final VoidCallback? onProfile;
-  const _Header({required this.firstName, this.onProfile});
+  final Widget calendar;
+  const _Header({required this.firstName, this.onProfile, required this.calendar});
 
   @override
   Widget build(BuildContext context) {
     final initial = firstName.isEmpty ? '?' : firstName.characters.first.toUpperCase();
-    return PatternHeader(
-      tone: HeaderTone.green,
-      sparkles: true,
-      radius: 36,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(firstName.isEmpty ? 'Merhaba' : 'Merhaba $firstName', style: const TextStyle(fontSize: 15)),
-                const SizedBox(height: 2),
-                Text('Bugün ne pişirsek?', style: Theme.of(context).textTheme.headlineMedium),
-              ],
-            ),
-          ),
-          Semantics(
-            button: onProfile != null,
-            label: 'Profil',
-            child: InkWell(
-              onTap: onProfile,
-              customBorder: const CircleBorder(),
-              child: CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.secondary,
-                child: Text(
-                  initial,
-                  style: const TextStyle(color: AppColors.primaryDarker, fontSize: 17, fontWeight: FontWeight.w800),
-                ),
+    final top = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        const PatternHeader(
+          tone: HeaderTone.green,
+          sparkles: true,
+          radius: 36,
+          padding: EdgeInsets.zero,
+          child: SizedBox(width: double.infinity, height: 290),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, top + 24, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(firstName.isEmpty ? 'Merhaba' : 'Merhaba $firstName',
+                            style: const TextStyle(fontSize: 15, color: Colors.white)),
+                        const SizedBox(height: 2),
+                        Text('Günün menüsü',
+                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                  Semantics(
+                    button: onProfile != null,
+                    label: 'Profil',
+                    child: InkWell(
+                      onTap: onProfile,
+                      customBorder: const CircleBorder(),
+                      child: CircleAvatar(
+                        radius: 22,
+                        backgroundColor: AppColors.secondary,
+                        child: Text(
+                          initial,
+                          style: const TextStyle(color: AppColors.primaryDarker, fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
+              const SizedBox(height: 22),
+              calendar,
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
